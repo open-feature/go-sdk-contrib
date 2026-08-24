@@ -275,6 +275,12 @@ A deviation with no summary is rejected, so is one naming a reserved capability,
 express, or a scenario that is not a basic one. The list is empty by default, which is silence rather
 than a claim.
 
+## Adopters
+
+| Provider | Suite | Control path |
+| --- | --- | --- |
+| flagd (RPC and in-process resolvers) | [`providers/flagd/e2e/tck_test.go`](../../providers/flagd/e2e/tck_test.go) | `tck.HTTPControl` against the `flagd-testbed` launchpad |
+
 ## Controlling the backend
 
 `tck.BackendControl` is the single seam between the scenarios and whatever manipulates the backend,
