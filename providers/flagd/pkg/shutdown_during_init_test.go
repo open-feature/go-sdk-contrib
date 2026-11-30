@@ -28,6 +28,17 @@ func (b *blockedSync) Sync(_ context.Context, ch chan<- isync.DataSync) error {
 }
 func (b *blockedSync) ReSync(context.Context, chan<- isync.DataSync) error { return nil }
 
+// initDoneService closes initDone when the wrapped service's Init returns.
+type initDoneService struct {
+	IService
+	initDone chan struct{}
+}
+
+func (s *initDoneService) Init() error {
+	defer close(s.initDone)
+	return s.IService.Init()
+}
+
 // TestShutdownDuringAnAbandonedInit shuts the provider down while the service
 // Init that Provider.Init gave up on at its deadline is still in the sync
 // provider's Init; once that returns, the service must not start syncing.
@@ -37,12 +48,20 @@ func TestShutdownDuringAnAbandonedInit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	service := &initDoneService{IService: p.service, initDone: make(chan struct{})}
+	p.service = service
+
 	_ = p.Init(of.EvaluationContext{}) // fails at the deadline; service.Init is still blocked in blocked.Init
 	<-blocked.entered
 	p.Shutdown()
 	close(blocked.release) // service.Init continues
-	time.Sleep(50 * time.Millisecond)
-	if blocked.syncs.Load() != 0 {
-		t.Fatal("Sync was started after Shutdown")
+
+	select {
+	case <-service.initDone:
+	case <-time.After(2 * time.Second):
+		t.Fatalf("the abandoned service Init did not return after Shutdown; Sync was started %d times", blocked.syncs.Load())
+	}
+	if n := blocked.syncs.Load(); n != 0 {
+		t.Fatalf("Sync was started %d times after Shutdown", n)
 	}
 }
