@@ -1,18 +1,12 @@
-name: 'Component Owners'
-on:
-  pull_request_target:
+name: Component Owners
 
-permissions:
-  contents: read          # to read changed files
-  issues: write           # to read/write issue assignees
-  pull-requests: write    # to read/write PR reviewers
+on:
+  pull_request:
 
 jobs:
-  run_self:
-    runs-on: ubuntu-latest
-    name: Auto Assign Owners
-    steps:
-      - uses: dyladan/component-owners@58bd86e9814d23f1525d0a970682cead459fa783
-        with:
-          config-file: .github/component_owners.yml
-          repo-token: ${{ secrets.GITHUB_TOKEN }}
+  component-owners:
+    uses: open-feature/.github/.github/workflows/component-owners.yml@feat/reusable-component-owners
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
