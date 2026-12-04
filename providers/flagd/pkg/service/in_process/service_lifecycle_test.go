@@ -1,6 +1,8 @@
 package process
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -8,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	isync "github.com/open-feature/flagd/core/pkg/sync"
 	of "github.com/open-feature/go-sdk/openfeature"
 )
 
@@ -54,6 +57,44 @@ func TestInProcessServiceImmediateShutdownCleansUpGoroutines(t *testing.T) {
 
 	// Immediately shut down - don't wait for the provider to be ready.
 	service.Shutdown()
+}
+
+func TestInProcessServiceShutdownBeforeInitCompletesReleasesInit(t *testing.T) {
+	checkGoroutineLeaks(t)
+
+	m := &mockSync{
+		events:   make(chan SyncEvent),
+		dataChan: make(chan chan<- isync.DataSync, 1),
+	}
+	service := NewInProcessService(Configuration{
+		CustomSyncProvider:    m,
+		CustomSyncProviderUri: "test-source",
+	})
+
+	initDone := make(chan error, 1)
+	go func() {
+		initDone <- service.Init()
+	}()
+
+	// Sync never sends data, so Init cannot complete on its own.
+	select {
+	case <-m.dataChan:
+	case err := <-initDone:
+		t.Fatalf("Init returned before Sync started: %v", err)
+	case <-time.After(2 * time.Second):
+		t.Fatal("timeout waiting for Sync to be called")
+	}
+
+	service.Shutdown()
+
+	select {
+	case err := <-initDone:
+		if !errors.Is(err, context.Canceled) {
+			t.Errorf("expected Init to return context.Canceled, got %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("Init did not return after Shutdown")
+	}
 }
 
 // At the end of the test, if no other failures have occurred, check for
