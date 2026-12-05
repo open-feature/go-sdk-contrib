@@ -12,18 +12,17 @@ make tck                                 # from the repository root
 go test -tags=tck -timeout=20m ./...     # equivalently, from here
 ```
 
-Docker is the only prerequisite, except for the extension scenario with a custom certificate, which
-reads `ssl/` from the `providers/flagd/flagd-testbed` submodule.
+Docker is the only prerequisite. No checkout of the testbed is needed: the stack, the extension
+scenarios and the custom certificate come from the `github.com/open-feature/flagd-testbed/v4` Go
+module pinned in `go.mod`, written to a temporary directory per suite.
 
 ## What it runs
 
 `TestFlagdRPCConformance` and `TestFlagdInProcessConformance`, separate suites because the two
-resolvers are separately conformant. Both run against the unmodified `flagd-testbed` image described
-by [`tests/flagd-testbed/docker-compose.yaml`](../../../tests/flagd-testbed/docker-compose.yaml),
-whose launchpad already implements the control API. That file is shared with the other conformance
-adoptions rather than copied per module, so the image tag cannot drift between suites whose results
-are only comparable if both answered the same backend; its own header says why it is not the testbed
-submodule's Compose file.
+resolvers are separately conformant. Both run against the testbed's own Compose stack, flagd plus an
+envoy sidecar, whose launchpad already implements the control API. Its image defaults to the release
+the module was cut from, so bumping the module in `go.mod` moves the image, the scenarios and the
+certificate together.
 
 ## What each resolver declares
 
@@ -62,30 +61,21 @@ and loses information one way round". The price is a second failure that is not 
 ## flagd-testbed extensions
 
 Both suites also run flagd-testbed's [`tck-extensions`][tck-extensions] scenarios, the flagd-specific
-ones the canonical set does not ask, pinned in `go.mod`. Each suite selects the scenarios tagged
-with its resolver and drops `@fractional-v2`, since both resolvers bucket with v3. The flagd steps
+ones the canonical set does not ask. Each suite selects the scenarios tagged with its resolver and
+excludes three tags: `@fractional-v2`, since both resolvers bucket with v3; `@ext-config`, which
+builds options with no provider; and `@resolve`, which needs the `resolve` operator this provider's
+evaluator does not implement yet. The flagd steps
 (`an option …`, the two envoy steps) are in [`extensions_test.go`](extensions_test.go).
 
 ## The tally
 
-| | RPC | in-process |
-| --- | --- | --- |
-| canonical (65) | 62 pass, 3 skip | 62 pass, 2 skip, 1 fail |
-| extensions run | 262: 260 pass, 2 fail | 268: 264 pass, 4 fail |
-| extensions deselected | 37 | 31 |
-
-godog's summary counts every skipped and deselected scenario as passed; read the suite's own skip
-line under it.
-
-Failures, none of them wiring:
+Scenario counts are in the CI log of each run. Failures on flagd-testbed v4.0.0-beta.2, none of them
+wiring:
 
 - **Canonical, in-process:** the lossy narrowing above.
-- **Provider forbidden, both:** the TCK registers with `SetNamedProviderWithContextAndWait`, so
-  `PROVIDER_ERROR` fires before the scenario attaches its handler, and go-sdk replays a late
-  handler for `ErrorState` but not for `FatalState`.
 - **Connection via TargetUri, RPC:** the RPC resolver does not dial an `envoy://` target; the e2e
   suite excludes `@targetURI` for RPC for the same reason.
-- **Three metadata scenarios, in-process:** integer metadata comes back as `float64`.
+- **Four metadata scenarios, in-process:** integer metadata comes back as `float64`.
 
 [testbed-392]: https://github.com/open-feature/flagd-testbed/pull/392
 [tck-extensions]: https://github.com/open-feature/flagd-testbed/tree/main/tck-extensions

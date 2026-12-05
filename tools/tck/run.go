@@ -107,6 +107,10 @@ func Run(t *testing.T, opts ...Option) {
 
 	t.Logf("tck [%s]: backend under test is %s; claimed capabilities %s",
 		cfg.Name, cfg.Control.Description(), formatCapabilities(caps.sorted()))
+	if len(cfg.ExcludeTags) > 0 {
+		t.Logf("tck [%s]: extension scenarios tagged %s are deselected and not run",
+			cfg.Name, strings.Join(cfg.ExcludeTags, ", "))
+	}
 
 	defer r.shutdown()
 
@@ -182,6 +186,12 @@ func (r *runner) runFeatures(t *testing.T, features featureSet, extension func(*
 			// no particular directory layout.
 			FS:    features.fsys,
 			Paths: features.paths,
+			// Excluded scenarios are dropped here as well as in the scenario
+			// hook, because godog reports an undefined step before any hook
+			// runs: an excluded feature whose steps this suite never defines
+			// would otherwise fail. Canonical scenarios carry only capability
+			// tags, which no exclusion may name, so this cannot reach them.
+			Tags: excludeExpression(r.cfg.ExcludeTags),
 			// Scenarios become subtests of t.
 			TestingT: t,
 			// Serial. See the doc comment of Run.
@@ -516,4 +526,14 @@ func (r *runner) shutdown() {
 	if err := releaseProvider(r.cfg.domain()); err != nil {
 		r.t.Logf("tck [%s]: %v", r.cfg.Name, err)
 	}
+}
+
+// excludeExpression is a godog tag expression deselecting every tag named, or
+// "" for none.
+func excludeExpression(tags []string) string {
+	negated := make([]string, len(tags))
+	for i, tag := range tags {
+		negated[i] = "~" + tag
+	}
+	return strings.Join(negated, " && ")
 }

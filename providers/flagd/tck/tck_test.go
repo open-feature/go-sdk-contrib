@@ -4,10 +4,11 @@ package tck
 
 import (
 	"context"
+	"os"
 	"testing"
 	"time"
 
-	tckextensions "github.com/open-feature/flagd-testbed/tck-extensions"
+	testbed "github.com/open-feature/flagd-testbed/v4"
 	flagd "github.com/open-feature/go-sdk-contrib/providers/flagd/pkg"
 	"github.com/open-feature/go-sdk-contrib/tools/tck"
 	"github.com/open-feature/go-sdk/openfeature"
@@ -23,11 +24,8 @@ import (
 // to read a red run against.
 
 const (
-	// Shared with the other conformance adoptions in this repository so that
-	// the image tag cannot drift between suites whose results are only
-	// comparable if both answered the same backend. Resolved relative to this
-	// package directory, which is where `go test` runs.
-	composeFile = "../../../tests/flagd-testbed/docker-compose.yaml"
+	// The testbed's Compose service running flagd and its launchpad.
+	backendService = "flagd"
 
 	// The container-internal ports the two resolvers connect to.
 	rpcPort       = 8013
@@ -179,20 +177,39 @@ func runConformance(t *testing.T, suite conformanceSuite) {
 		t.Skip("skipping e2e tests in short mode")
 	}
 
+	// The stack, the extension scenarios and the custom certificate come from
+	// the testbed's Go module, pinned in go.mod, and its Compose file defaults
+	// to the image of the same release. Not t.TempDir: the launchpad writes
+	// here as the container's root user, and a cleanup failure must not fail
+	// the suite.
+	dir, err := os.MkdirTemp("", "flagd-tck-*")
+	if err != nil {
+		t.Fatalf("creating the testbed directory: %v", err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	composeFile, err := testbed.Materialize(dir)
+	if err != nil {
+		t.Fatalf("writing the testbed assets: %v", err)
+	}
+	testbedDir = dir
+
 	tck.Run(t,
 		tck.WithName(suite.name),
 
 		tck.WithComposeFile(composeFile),
+		tck.WithBackendService(backendService),
 		tck.WithBackendPorts(suite.backendPort),
 		tck.WithAdditionalPorts(envoyService, envoyRoutingPort, envoyForbiddenPort),
 
 		// flagd-testbed's scenarios beyond the canonical set, each tagged with
 		// the resolvers it applies to.
-		tck.WithFeatures(tckextensions.FS),
+		tck.WithFeatures(testbed.TCKExtensions()),
 		tck.WithSteps(registerFlagdSteps),
 		tck.WithIncludeTags(suite.extensionTag),
-		// Both resolvers bucket with fractional v3.
-		tck.WithExcludeTags("@fractional-v2"),
+		// Both resolvers bucket with fractional v3; @ext-config builds options
+		// with no provider at all; @resolve needs the resolve operator, which
+		// this provider's evaluator does not implement yet.
+		tck.WithExcludeTags("@fractional-v2", "@ext-config", "@resolve"),
 
 		tck.WithProviderFromEndpoint(func(ctx context.Context, endpoint tck.BackendEndpoint) (openfeature.FeatureProvider, error) {
 			recordEndpoint(endpoint)
