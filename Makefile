@@ -24,6 +24,11 @@ GOBIN := $(or $(shell go env GOBIN),$(shell go env GOPATH | cut -d: -f1)/bin)
 TCK_GO_MOD_DIRS := $(filter-out ./tools/%,$(filter %/tck,$(ALL_GO_MOD_DIRS)))
 E2E_GO_MOD_DIRS := $(filter-out $(TCK_GO_MOD_DIRS),$(ALL_GO_MOD_DIRS))
 TCK_TIMEOUT ?= 20m
+# Conformance modules whose failing run is reported as a warning rather than
+# failing `make tck`: a suite still red on declared known deviations, the way
+# java-sdk-contrib sets tck.testFailureIgnore per provider. Compilation is still
+# enforced by `make e2e`. Remove a module once its suite is green.
+TCK_ADVISORY_GO_MOD_DIRS :=
 
 workspace-init:
 	go work init
@@ -47,7 +52,7 @@ e2e:
 	go clean -testcache && go list -f '{{.Dir}}/...' -m | xargs -I{} go test -timeout=5m -tags=e2e {}
 	status=0; for dir in $(TCK_GO_MOD_DIRS); do go test -timeout=3m -tags=tck -run '^$$' $$dir/... || status=1; done; exit $$status
 tck:
-	status=0; for dir in $(TCK_GO_MOD_DIRS); do go test -count=1 -timeout=$(TCK_TIMEOUT) -tags=tck $$dir/... || status=1; done; exit $$status
+	status=0; for dir in $(TCK_GO_MOD_DIRS); do 		go test -count=1 -timeout=$(TCK_TIMEOUT) -tags=tck $$dir/... && continue; 		case " $(TCK_ADVISORY_GO_MOD_DIRS) " in 			*" $$dir "*) echo "::warning title=Provider TCK::$$dir failed; it is advisory, see its README for the known deviations";; 			*) status=1;; 		esac; 	done; exit $$status
 
 lint:
 	go install -v github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)
