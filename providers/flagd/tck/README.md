@@ -53,7 +53,7 @@ flagd **does** coerce — `integer-flag` (10) requested as a float comes back as
 (0.5) requested as an integer comes back as **0 with no error code at all** rather than
 `TYPE_MISMATCH` with the caller's default, so the fractional part is discarded silently. So the
 capability is declared, the scenario fails, and a `tck.TrackedDeviation` naming
-[flagd#1996](https://github.com/open-feature/flagd/issues/1996) explains it. Withholding the tag
+[go-sdk-contrib#923](https://github.com/open-feature/go-sdk-contrib/issues/923) explains it. Withholding the tag
 would replace that failure with three skips that cannot distinguish "does not coerce" from "coerces,
 and loses information one way round". The price is a second failure that is not flagd's —
 `integral-float-flag` is absent from the testbed — named in the deviation summary.

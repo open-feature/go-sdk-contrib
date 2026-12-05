@@ -43,7 +43,7 @@ var (
 	// defect is in the provider layer above either transport.
 	numericCoercionDeviation = tck.TrackedDeviation(
 		tck.NumericCoercion,
-		"https://github.com/open-feature/flagd/issues/1996",
+		"https://github.com/open-feature/go-sdk-contrib/issues/923",
 		"The lossy half of the coercion rule is not enforced: evaluating float-flag (0.5) "+
 			"through GetIntDetails returns 0 with no error code, rather than TYPE_MISMATCH with "+
 			"the code default, so the fractional part is discarded silently. The lossless half "+
