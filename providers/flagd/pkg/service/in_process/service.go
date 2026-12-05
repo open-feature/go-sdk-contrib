@@ -447,6 +447,8 @@ func (i *InProcess) waitForInitialization() error {
 		return nil
 	case err := <-i.shutdownChannels.initError:
 		return fmt.Errorf("initialization failed: %w", err)
+	case <-i.ctx.Done():
+		return fmt.Errorf("initialization aborted: %w", i.ctx.Err())
 	}
 }
 
