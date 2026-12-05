@@ -389,10 +389,6 @@ func startCompose(ctx context.Context, cc *composeConfig) (BackendEndpoint, *HTT
 		stack.WaitForService(service, listeningOn(ports, cc.timeout()))
 	}
 
-	if err := stack.Up(ctx); err != nil {
-		return BackendEndpoint{}, nil, nil, fmt.Errorf("could not start the Compose stack %s: %w", path, err)
-	}
-
 	stop := func() {
 		// A fresh context: the suite's may already be cancelled by the time
 		// teardown runs, and a stack that is not brought down leaks containers
@@ -400,6 +396,13 @@ func startCompose(ctx context.Context, cc *composeConfig) (BackendEndpoint, *HTT
 		if err := stack.Down(context.Background(), compose.RemoveOrphans(true)); err != nil {
 			_ = err
 		}
+	}
+
+	if err := stack.Up(ctx); err != nil {
+		// Up starts the containers before it runs the wait strategies, so a
+		// failed wait leaves them running.
+		stop()
+		return BackendEndpoint{}, nil, nil, fmt.Errorf("could not start the Compose stack %s: %w", path, err)
 	}
 
 	endpoint, err := resolveEndpoint(ctx, stack, cc)
