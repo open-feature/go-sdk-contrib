@@ -43,6 +43,7 @@ type composeConfig struct {
 	backendPorts    []int
 	controlPort     int
 	additionalPorts map[string][]int
+	env             map[string]string
 	// backendConfiguration is the backend's named flag configuration, not the
 	// provider's mode. See WithBackendConfiguration.
 	backendConfiguration string
@@ -146,6 +147,24 @@ func WithAdditionalPorts(service string, ports ...int) Option {
 			cc.additionalPorts = map[string][]int{}
 		}
 		cc.additionalPorts[service] = append(cc.additionalPorts[service], ports...)
+	}
+}
+
+// WithComposeEnv sets variables the Compose file is interpolated with, such as
+// a host directory a service bind-mounts. Calling it more than once
+// accumulates.
+//
+// Only these reach the file: the process environment does not, so a stack
+// cannot depend on whatever the developer's shell happens to export.
+func WithComposeEnv(env map[string]string) Option {
+	return func(c *config) {
+		cc := c.composeConfig()
+		if cc.env == nil {
+			cc.env = map[string]string{}
+		}
+		for k, v := range env {
+			cc.env[k] = v
+		}
 	}
 }
 
@@ -383,6 +402,10 @@ func startCompose(ctx context.Context, cc *composeConfig) (BackendEndpoint, *HTT
 		return BackendEndpoint{}, nil, nil, fmt.Errorf(
 			"could not read the Compose file %s: %w. tck.WithComposeFile is resolved relative to the "+
 				"package directory, which is where go test runs", path, err)
+	}
+
+	if len(cc.env) > 0 {
+		stack.WithEnv(cc.env)
 	}
 
 	for service, ports := range cc.exposed() {

@@ -18,9 +18,13 @@ import (
 	"testing"
 )
 
-// tckImportPath is the harness. A test that reaches tck.Run, directly or
-// through a helper in this package, is a conformance suite.
-const tckImportPath = "github.com/open-feature/go-sdk-contrib/tools/tck"
+// suiteImportPaths are the packages whose Run starts the suite: the harness,
+// and the flagd suites built on it. A test that reaches either Run, directly
+// or through a helper in this package, is a conformance suite.
+var suiteImportPaths = []string{
+	"github.com/open-feature/go-sdk-contrib/tools/tck",
+	"github.com/open-feature/go-sdk-contrib/tests/flagd/v3/conformance",
+}
 
 // TestThisModuleRunsTheConformanceSuite fails unless something in this package
 // reaches tck.Run.
@@ -76,7 +80,12 @@ func scanPackage(dir string) (tests []string, runsSuite map[string]bool, err err
 		if parseErr != nil {
 			return nil, nil, parseErr
 		}
-		local := localNameOf(file, tckImportPath)
+		locals := map[string]bool{}
+		for _, importPath := range suiteImportPaths {
+			if local := localNameOf(file, importPath); local != "" {
+				locals[local] = true
+			}
+		}
 
 		for _, decl := range file.Decls {
 			fn, ok := decl.(*ast.FuncDecl)
@@ -95,7 +104,7 @@ func scanPackage(dir string) (tests []string, runsSuite map[string]bool, err err
 				switch fun := call.Fun.(type) {
 				case *ast.SelectorExpr:
 					pkg, ok := fun.X.(*ast.Ident)
-					if ok && local != "" && pkg.Name == local && fun.Sel.Name == "Run" {
+					if ok && locals[pkg.Name] && fun.Sel.Name == "Run" {
 						runsSuite[name] = true
 					}
 				case *ast.Ident:
