@@ -1,5 +1,24 @@
 # Flagd Integration Testing Framework
 
+## Conformance suites (`conformance/`)
+
+The flagd provider's run of the [OpenFeature Provider TCK](../../tools/tck/README.md), with
+flagd-testbed's `tck-extensions`, for each resolver. The stack, scenarios and certificate come from
+the `github.com/open-feature/flagd-testbed/v4` Go module; no checkout is needed.
+
+```go
+func TestRPC(t *testing.T) {
+	conformance.Run(t, conformance.RPC)
+}
+```
+
+`conformance.WithImage(repo, tag)` runs a testbed image built from local flagd sources, which is how
+flagd's own integration tests can share the suite. What each resolver declares is in
+[`providers/flagd/tck/README.md`](../../providers/flagd/tck/README.md).
+
+The `testframework` package below is the earlier runner for the testbed's `gherkin/` suites. The
+provider no longer uses it except for the configuration scenarios.
+
 This directory contains a comprehensive testing framework for flagd providers that enables running all gherkin scenarios from the flagd-testbed against different resolver types (RPC, in-process, file) using testcontainers and a unified set of step definitions.
 
 ## Architecture

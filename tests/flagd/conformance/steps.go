@@ -1,6 +1,4 @@
-//go:build tck
-
-package tck
+package conformance
 
 import (
 	"context"
@@ -23,18 +21,6 @@ import (
 // in its step context, and the TCK's own "a stable provider" step hands that
 // context to the provider factory, which applies them.
 
-const (
-	envoyService       = "envoy"
-	envoyRoutingPort   = 9211
-	envoyForbiddenPort = 9212
-)
-
-// testbedDir is where the running suite wrote the testbed's assets, so files
-// the features name relative to the testbed root, such as the custom
-// certificate, resolve against it. Set by runConformance; the suites run one
-// after another.
-var testbedDir string
-
 type scenarioOptionsKey struct{}
 
 // scenarioOptions is what a scenario asked of the next provider it creates.
@@ -53,17 +39,29 @@ func optionsFrom(ctx context.Context) scenarioOptions {
 	return scenarioOptions{}
 }
 
-func registerFlagdSteps(ctx *godog.ScenarioContext) {
-	ctx.Step(`^an option "([^"]*)" of type "([^"]*)" with value "([^"]*)"$`, anOption)
+// extensionSteps carries what the steps need from the suite: the directory
+// the testbed assets were written to, and the running stack's endpoint.
+type extensionSteps struct {
+	testbedDir string
+
+	// The endpoint is for the unavailable-provider factory, which the TCK does
+	// not give one. Every stable provider records it, and canonical scenarios
+	// build several before any extension scenario runs.
+	mu       sync.Mutex
+	endpoint *tck.BackendEndpoint
+}
+
+func (s *extensionSteps) register(ctx *godog.ScenarioContext) {
+	ctx.Step(`^an option "([^"]*)" of type "([^"]*)" with value "([^"]*)"$`, s.anOption)
 	ctx.Step(`^a target URI "([^"]*)" routed through envoy$`, aTargetURIRoutedThroughEnvoy)
 	ctx.Step(`^the provider connects to envoy's forbidden listener$`, theProviderConnectsToTheForbiddenListener)
 }
 
-// anOption sets a ProviderConfiguration field by the testbed's option name,
-// the way the flagd e2e suites do.
-func anOption(ctx context.Context, option, valueType, value string) (context.Context, error) {
+// anOption sets a ProviderConfiguration field by the testbed's option name.
+func (s *extensionSteps) anOption(ctx context.Context, option, valueType, value string) (context.Context, error) {
 	if option == "certPath" {
-		value = filepath.Join(testbedDir, filepath.FromSlash(value))
+		// Named relative to the testbed root.
+		value = filepath.Join(s.testbedDir, filepath.FromSlash(value))
 	}
 
 	field := testframework.ToFieldName(option)
@@ -94,27 +92,19 @@ func theProviderConnectsToTheForbiddenListener(ctx context.Context) (context.Con
 	return context.WithValue(ctx, scenarioOptionsKey{}, o), nil
 }
 
-// stackEndpoint holds the running stack's endpoint for the unavailable-provider
-// factory, which the TCK does not give one. Every stable provider records it,
-// and canonical scenarios build several before any extension scenario runs.
-var stackEndpoint struct {
-	sync.Mutex
-	endpoint *tck.BackendEndpoint
+func (s *extensionSteps) recordEndpoint(endpoint tck.BackendEndpoint) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.endpoint = &endpoint
 }
 
-func recordEndpoint(endpoint tck.BackendEndpoint) {
-	stackEndpoint.Lock()
-	defer stackEndpoint.Unlock()
-	stackEndpoint.endpoint = &endpoint
-}
-
-func recordedEndpoint() (tck.BackendEndpoint, error) {
-	stackEndpoint.Lock()
-	defer stackEndpoint.Unlock()
-	if stackEndpoint.endpoint == nil {
+func (s *extensionSteps) recordedEndpoint() (tck.BackendEndpoint, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.endpoint == nil {
 		return tck.BackendEndpoint{}, errors.New("no stable provider has run yet, so the stack's endpoint is unknown")
 	}
-	return *stackEndpoint.endpoint, nil
+	return *s.endpoint, nil
 }
 
 // scenarioProviderOptions resolves what the scenario recorded against the

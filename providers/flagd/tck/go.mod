@@ -2,14 +2,7 @@ module github.com/open-feature/go-sdk-contrib/providers/flagd/tck
 
 go 1.26.0
 
-require (
-	github.com/cucumber/godog v0.16.0
-	github.com/open-feature/flagd-testbed/v4 v4.0.0-beta.2
-	github.com/open-feature/go-sdk v1.20.0
-	github.com/open-feature/go-sdk-contrib/providers/flagd v0.3.0
-	github.com/open-feature/go-sdk-contrib/tests/flagd/v2 v2.0.0-00010101000000-000000000000
-	github.com/open-feature/go-sdk-contrib/tools/tck v0.1.0
-)
+require github.com/open-feature/go-sdk-contrib/tests/flagd/v2 v2.0.0-00010101000000-000000000000
 
 require (
 	buf.build/gen/go/open-feature/flagd/connectrpc/go v1.21.0-20260824202443-4824facda674.1 // indirect
@@ -41,6 +34,7 @@ require (
 	github.com/containerd/typeurl/v2 v2.3.0 // indirect
 	github.com/cpuguy83/dockercfg v0.3.2 // indirect
 	github.com/cucumber/gherkin/go/v42 v42.0.1 // indirect
+	github.com/cucumber/godog v0.16.0 // indirect
 	github.com/cucumber/messages/go/v34 v34.2.1 // indirect
 	github.com/diegoholiveira/jsonlogic/v3 v3.9.1 // indirect
 	github.com/distribution/reference v0.6.0 // indirect
@@ -104,7 +98,11 @@ require (
 	github.com/moby/term v0.5.2 // indirect
 	github.com/morikuni/aec v1.1.0 // indirect
 	github.com/open-feature/flagd-schemas v0.2.13 // indirect
+	github.com/open-feature/flagd-testbed/v4 v4.0.0-beta.2 // indirect
 	github.com/open-feature/flagd/core v0.19.0 // indirect
+	github.com/open-feature/go-sdk v1.20.0 // indirect
+	github.com/open-feature/go-sdk-contrib/providers/flagd v0.3.0 // indirect
+	github.com/open-feature/go-sdk-contrib/tools/tck v0.1.0 // indirect
 	github.com/open-feature/spec/specification/assets/provider-tck v0.1.0 // indirect
 	github.com/opencontainers/go-digest v1.0.0 // indirect
 	github.com/opencontainers/image-spec v1.1.1 // indirect
