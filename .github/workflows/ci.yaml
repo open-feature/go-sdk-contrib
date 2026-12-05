@@ -8,6 +8,9 @@ on:
   pull_request:
     branches:
       - main
+      # Temporary, so the PRs stacked on #940 get CI: this filter matches the
+      # pull request's base branch. Remove before this PR merges into #940.
+      - 'feat/provider-tck*'
 
 env:
   GO_VERSION: "1.26.0"

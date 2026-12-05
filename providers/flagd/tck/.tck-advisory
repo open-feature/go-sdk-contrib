@@ -1,0 +1,1 @@
+The flagd suites fail by design on declared known deviations (numeric coercion, flagd#1996; integer metadata as float64), so make tck reports this module as a warning. See README.md for the tally.
