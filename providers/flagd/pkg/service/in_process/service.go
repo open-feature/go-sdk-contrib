@@ -2,6 +2,7 @@ package process
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"reflect"
 	"regexp"
@@ -57,6 +58,15 @@ type InProcess struct {
 	shutdownChannels *shutdownChannels
 	wg               sync.WaitGroup
 	shutdownOnce     sync.Once
+
+	// lifecycle orders Shutdown against an Init that is still running, for
+	// example one that Provider.Init gave up on at its deadline. Init sets up
+	// its context and channels and registers its goroutines with wg while
+	// holding it; Shutdown sets stopped and reads them while holding it. So
+	// wg.Add never runs after wg.Wait, and an Init that finds stopped returns
+	// instead of starting goroutines that nothing would stop.
+	lifecycle sync.Mutex
+	stopped   bool
 
 	// Stateless coordination using sync.Once
 	initOnce   sync.Once
@@ -178,22 +188,40 @@ func createServiceMetadata(cfg Configuration) model.Metadata {
 	return metadata
 }
 
+// errServiceShutDown is returned by Init once Shutdown has run.
+var errServiceShutDown = errors.New("in-process service is shut down")
+
 // Init initializes the service and starts all background processes
 func (i *InProcess) Init() error {
 	i.logger.Info("initializing InProcess service")
 
 	// Setup context and shutdown channels
+	i.lifecycle.Lock()
+	if i.stopped {
+		i.lifecycle.Unlock()
+		return errServiceShutDown
+	}
 	i.setupShutdownInfrastructure()
+	ctx := i.ctx
+	i.lifecycle.Unlock()
 
-	// Initialize sync provider
-	if err := i.syncProvider.Init(i.ctx); err != nil {
+	// Initialize sync provider; this can take a while, so it runs without the lock
+	if err := i.syncProvider.Init(ctx); err != nil {
 		return fmt.Errorf("failed to initialize sync provider: %w", err)
 	}
 
-	// Start background processes
+	// Start background processes, unless Shutdown ran while the sync provider
+	// was starting: nothing would stop them then, so close the sync provider instead
+	i.lifecycle.Lock()
+	if i.stopped {
+		i.lifecycle.Unlock()
+		i.shutdownSyncProvider()
+		return errServiceShutDown
+	}
 	i.startEventSyncMonitor()
 	i.startDataSyncProcess()
 	i.startDataSyncListener()
+	i.lifecycle.Unlock()
 
 	// Wait for initialization to complete
 	return i.waitForInitialization()
@@ -458,7 +486,10 @@ func (i *InProcess) Shutdown() {
 		// Stop stale timer
 		i.staleTimer.stop()
 
-		// Cancel context to signal all goroutines
+		// Cancel context to signal all goroutines; an Init that is still
+		// running sees stopped and starts nothing more
+		i.lifecycle.Lock()
+		i.stopped = true
 		if i.cancelFunc != nil {
 			i.cancelFunc()
 		}
@@ -467,6 +498,7 @@ func (i *InProcess) Shutdown() {
 		if i.shutdownChannels != nil {
 			close(i.shutdownChannels.listenerShutdown)
 		}
+		i.lifecycle.Unlock()
 
 		i.logger.Info("waiting for background processes to complete")
 		i.wg.Wait()
