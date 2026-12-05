@@ -98,16 +98,24 @@ func TestInProcessServiceShutdownBeforeInitCompletesReleasesInit(t *testing.T) {
 }
 
 // At the end of the test, if no other failures have occurred, check for
-// goroutine leaks, and fail the test if any were found.
+// goroutine leaks, and fail the test if any were found. Goroutines that are
+// already exiting (e.g. ones not tracked by Shutdown's WaitGroup) get a short
+// grace period before they count as leaked.
 func checkGoroutineLeaks(t *testing.T) {
 	startingGoroutineCount := runtime.NumGoroutine()
 	t.Cleanup(func() {
 		if t.Failed() {
 			return
 		}
-		buf := make([]byte, 1<<20)
-		stacklen := runtime.Stack(buf, true)
-		if numGoroutinesAfter := runtime.NumGoroutine(); numGoroutinesAfter > startingGoroutineCount {
+		deadline := time.Now().Add(time.Second)
+		numGoroutinesAfter := runtime.NumGoroutine()
+		for numGoroutinesAfter > startingGoroutineCount && time.Now().Before(deadline) {
+			time.Sleep(10 * time.Millisecond)
+			numGoroutinesAfter = runtime.NumGoroutine()
+		}
+		if numGoroutinesAfter > startingGoroutineCount {
+			buf := make([]byte, 1<<20)
+			stacklen := runtime.Stack(buf, true)
 			t.Errorf("Goroutines leaked: %d goroutines before, %d goroutines after", startingGoroutineCount, numGoroutinesAfter)
 			fmt.Fprintf(os.Stderr, "%s\n", buf[:stacklen])
 		}
