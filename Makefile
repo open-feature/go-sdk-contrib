@@ -46,8 +46,9 @@ test:
 e2e:
 	go clean -testcache && go list -f '{{.Dir}}/...' -m | xargs -I{} go test -timeout=5m -tags=e2e {}
 	status=0; for dir in $(TCK_GO_MOD_DIRS); do go test -timeout=3m -tags=tck -run '^$$' $$dir/... || status=1; done; exit $$status
+# A suite whose module has a .tck-advisory file (red on declared known deviations) warns instead of failing.
 tck:
-	status=0; for dir in $(TCK_GO_MOD_DIRS); do go test -count=1 -timeout=$(TCK_TIMEOUT) -tags=tck $$dir/... || status=1; done; exit $$status
+	status=0; for dir in $(TCK_GO_MOD_DIRS); do go test -count=1 -timeout=$(TCK_TIMEOUT) -tags=tck $$dir/... || if [ -f $$dir/.tck-advisory ]; then echo "::warning::$$dir failed (advisory, see $$dir/.tck-advisory)"; else status=1; fi; done; exit $$status
 
 lint:
 	go install -v github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)

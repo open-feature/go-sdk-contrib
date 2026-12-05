@@ -8,12 +8,8 @@ on:
   pull_request:
     branches:
       - main
-      # Temporary, for the duration of the provider conformance suite's review.
-      # Without it a stacked pull request gets no CI at all: this filter matches
-      # the pull request's BASE branch, so only the suite PR itself -- the one
-      # targeting main -- was ever checked, and the report and adoption PRs
-      # stacked on it were merged-in-theory and tested never. Remove once the
-      # chain has landed. See open-feature/spec#417.
+      # Temporary, so the PRs stacked on #940 get CI: this filter matches the
+      # pull request's base branch. Remove before this PR merges into #940.
       - 'feat/provider-tck*'
 
 env:
@@ -27,7 +23,7 @@ jobs:
       GOBIN: /home/runner/work/open-feature/go-sdk-contrib/bin
     steps:
       - name: Install Go
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: ${{ env.GO_VERSION }}
       - name: Checkout repository
@@ -56,7 +52,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Install Go
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: ${{ env.GO_VERSION }}
       - name: Checkout repository
@@ -79,3 +75,32 @@ jobs:
         run: make workspace-init
       - name: Run tests, including e2e
         run: make e2e
+
+  tck:
+    name: Provider TCK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Install Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: recursive
+      - name: Setup Environment
+        run: |
+          echo "GOPATH=$(go env GOPATH)" >> $GITHUB_ENV
+          echo "$(go env GOPATH)/bin" >> $GITHUB_PATH
+          echo "GOTOOLCHAIN=go${GO_VERSION}" >> $GITHUB_ENV
+      - name: Module cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        env:
+          cache-name: go-mod-cache
+        with:
+          path: ~/go/pkg/mod
+          key: ${{ runner.os }}-${{ env.cache-name }}-${{ hashFiles('**/go.sum') }}
+      - name: Run workspace init
+        run: make workspace-init
+      - name: Run provider conformance suites
+        run: make tck
