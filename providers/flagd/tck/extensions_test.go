@@ -6,7 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"path"
+	"path/filepath"
 	"reflect"
 	"strconv"
 	"strings"
@@ -27,11 +27,13 @@ const (
 	envoyService       = "envoy"
 	envoyRoutingPort   = 9211
 	envoyForbiddenPort = 9212
-
-	// Where this module finds testbed files the features name relative to the
-	// testbed root, such as the custom certificate.
-	testbedDir = "../flagd-testbed"
 )
+
+// testbedDir is where the running suite wrote the testbed's assets, so files
+// the features name relative to the testbed root, such as the custom
+// certificate, resolve against it. Set by runConformance; the suites run one
+// after another.
+var testbedDir string
 
 type scenarioOptionsKey struct{}
 
@@ -61,7 +63,7 @@ func registerFlagdSteps(ctx *godog.ScenarioContext) {
 // the way the flagd e2e suites do.
 func anOption(ctx context.Context, option, valueType, value string) (context.Context, error) {
 	if option == "certPath" {
-		value = path.Join(testbedDir, value)
+		value = filepath.Join(testbedDir, filepath.FromSlash(value))
 	}
 
 	field := testframework.ToFieldName(option)

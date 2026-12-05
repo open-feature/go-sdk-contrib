@@ -1,18 +1,19 @@
 # The backend stack the Go provider conformance adoptions run against: the
 # unmodified flagd testbed image, serving flagd and its launchpad control API.
-# What each suite makes of it is in providers/flagd/tck/README.md and
-# providers/ofrep/tck/README.md.
+# providers/ofrep/tck/README.md says what that suite makes of it.
 #
-# One file for every adoption, so the image tag cannot drift between two suites
-# whose results are only comparable if both answered the same backend. All four
-# ports are published and each suite asks the harness for the subset it needs.
+# The flagd adoption no longer reads this file: it takes the stack from the
+# flagd-testbed/v4 Go module, whose Compose file defaults to the image of the
+# release pinned in its go.mod. Until the OFREP adoption does the same, the two
+# run different testbed images. All four ports are published and a suite asks
+# the harness for the subset it needs.
 #
 # NOT the testbed submodule's compose file, on purpose: that one bind-mounts
 # ${FLAGS_DIR} -- which defaults to its own directory, so an unset value has the
 # launchpad write into the checked-out submodule.
 #
 # The envoy sidecar is the testbed's, routing to this file's backend service;
-# only the flagd adoption's @targetURI and @forbidden extension scenarios use it.
+# no OFREP scenario reaches it.
 #
 # Add no host port bindings; the suite requires dynamically mapped ports.
 services:
