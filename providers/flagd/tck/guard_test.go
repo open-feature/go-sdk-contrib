@@ -23,7 +23,7 @@ import (
 // or through a helper in this package, is a conformance suite.
 var suiteImportPaths = []string{
 	"github.com/open-feature/go-sdk-contrib/tools/tck",
-	"github.com/open-feature/go-sdk-contrib/tests/flagd/v2/conformance",
+	"github.com/open-feature/go-sdk-contrib/tests/flagd/v3/conformance",
 }
 
 // TestThisModuleRunsTheConformanceSuite fails unless something in this package

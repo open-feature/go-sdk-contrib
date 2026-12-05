@@ -128,9 +128,9 @@ var numericCoercionDeviation = tck.TrackedDeviation(
 // suite is the per-resolver configuration: everything the suites differ in,
 // and nothing else.
 type suite struct {
-	name         string
-	backendPort  int
-	resolver     flagd.ProviderOption
+	name        string
+	backendPort int
+	resolver    flagd.ProviderOption
 
 	// source points a provider at the running stack, and missingSource at a
 	// flag source nothing answers on.

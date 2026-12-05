@@ -5,7 +5,7 @@ package tck
 import (
 	"testing"
 
-	"github.com/open-feature/go-sdk-contrib/tests/flagd/v2/conformance"
+	"github.com/open-feature/go-sdk-contrib/tests/flagd/v3/conformance"
 )
 
 // The OpenFeature Provider Conformance Suite, run against the flagd provider in

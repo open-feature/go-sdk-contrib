@@ -121,3 +121,15 @@ func genericProviderOption(option, valueType, value string) flagd.ProviderOption
 		field.Set(converter.ConvertToReflectValue(valueType, value, field.Type()))
 	}
 }
+
+// CleanupEnvironmentVariables restores the environment variables a scenario set
+func (s *TestState) CleanupEnvironmentVariables() {
+	for envVar, originalValue := range s.EnvVars {
+		if originalValue == "" {
+			os.Unsetenv(envVar)
+		} else {
+			os.Setenv(envVar, originalValue)
+		}
+	}
+	s.EnvVars = make(map[string]string)
+}

@@ -2,7 +2,7 @@ module github.com/open-feature/go-sdk-contrib/providers/flagd/tck
 
 go 1.26.0
 
-require github.com/open-feature/go-sdk-contrib/tests/flagd/v2 v2.0.0-00010101000000-000000000000
+require github.com/open-feature/go-sdk-contrib/tests/flagd/v3 v3.0.0-00010101000000-000000000000
 
 require (
 	buf.build/gen/go/open-feature/flagd/connectrpc/go v1.21.0-20260824202443-4824facda674.1 // indirect
@@ -180,4 +180,4 @@ replace github.com/open-feature/go-sdk-contrib/providers/flagd => ../
 
 replace github.com/open-feature/go-sdk-contrib/tools/tck => ../../../tools/tck
 
-replace github.com/open-feature/go-sdk-contrib/tests/flagd/v2 => ../../../tests/flagd
+replace github.com/open-feature/go-sdk-contrib/tests/flagd/v3 => ../../../tests/flagd
