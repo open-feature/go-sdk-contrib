@@ -228,8 +228,10 @@ func WithIncludeTags(tags ...string) Option {
 //
 // Use it for an extension scenario this suite is known not to be able to run —
 // a targeting dialect the backend predates, a scenario parked while a defect is
-// open. The skip reason names the tag, which is what makes the omission
-// visible next to the result rather than inferrable from a scenario count.
+// open, a feature whose steps the suite does not define. Excluded scenarios are
+// not run at all, and the suite logs the excluded tags at start, which is what
+// makes the omission visible next to the result rather than inferrable from a
+// scenario count.
 //
 // The same two restrictions as WithIncludeTags apply: a capability tag is a
 // configuration error, and the canonical scenarios are exempt. Naming one tag

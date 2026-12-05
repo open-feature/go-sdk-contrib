@@ -22,6 +22,7 @@ func registerEventSteps(ctx *godog.ScenarioContext) {
 	ctx.Step(`^the (ready|stale|error|change) event handler should have been executed with no (ready|stale|error|change) event before it$`,
 		theEventHandlerShouldHaveBeenExecutedWithNoneBefore)
 	ctx.Step(`^the flag should be part of the event payload$`, theFlagShouldBePartOfTheEventPayload)
+	ctx.Step(`^the flag should not be part of the event payload$`, theFlagShouldNotBePartOfTheEventPayload)
 	ctx.Step(`^the connection is lost$`, theConnectionIsLost)
 	ctx.Step(`^the connection is restored$`, theConnectionIsRestored)
 	ctx.Step(`^the client should be in (ready|stale|error|fatal) state$`, theClientShouldBeInState)
@@ -210,6 +211,34 @@ func theFlagShouldBePartOfTheEventPayload(ctx context.Context) error {
 	}
 	return fmt.Errorf("the configuration-change event named [%s], expected it to include %q",
 		strings.Join(changed, " "), flag.key)
+}
+
+// theFlagShouldNotBePartOfTheEventPayload is the negation, for a change that
+// must not be reported against the flag under test.
+func theFlagShouldNotBePartOfTheEventPayload(ctx context.Context) error {
+	state, err := stateFrom(ctx)
+	if err != nil {
+		return err
+	}
+	flag, err := state.requireFlag()
+	if err != nil {
+		return err
+	}
+
+	recorder, err := state.recorder(openfeature.ProviderConfigChange)
+	if err != nil {
+		return err
+	}
+	if recorder.last == nil {
+		return errors.New("no configuration-change event has been consumed in this scenario: " +
+			"a \"the change event handler should have been executed\" step must come first")
+	}
+
+	if changed := recorder.last.FlagChanges; slices.Contains(changed, flag.key) {
+		return fmt.Errorf("the configuration-change event named [%s], expected it not to include %q",
+			strings.Join(changed, " "), flag.key)
+	}
+	return nil
 }
 
 func theConnectionIsLost(ctx context.Context) error {
