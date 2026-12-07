@@ -244,7 +244,8 @@ For backward compatibility with older flagd versions, the provider continues to 
 
 ## Logging
 
-If not configured, logging falls back to the standard Go log package at error level only.
+If not configured, the RPC resolver logs through the standard Go log package at error level only. The in-process and
+file resolvers log JSON to stderr at info level and above. A logger set with `WithLogger` is used by every resolver.
 
 In order to avoid coupling to any particular logging implementation, the provider uses the structured logging [logr](https://github.com/go-logr/logr)
 API. This allows integration to any package that implements the layer between their logger and this API.
