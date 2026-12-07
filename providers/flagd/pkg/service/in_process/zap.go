@@ -108,9 +108,9 @@ func (c *logrCore) Check(ent zapcore.Entry, ce *zapcore.CheckedEntry) *zapcore.C
 // Write sends the entry to logr: Error and above to Error, lower levels to V(level).Info.
 func (c *logrCore) Write(ent zapcore.Entry, fields []zapcore.Field) error {
 	// top holds the fields before any namespace; nested holds the namespace and what follows it
-	top, nested := fields, c.ns
-	if len(nested) > 0 {
-		top, nested = nil, append(slices.Clip(nested), fields...)
+	var top, nested []zapcore.Field
+	if len(c.ns) > 0 {
+		nested = append(slices.Clip(c.ns), fields...)
 	} else {
 		i := nsIndex(fields)
 		top, nested = fields[:i], fields[i:]
