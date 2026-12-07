@@ -94,6 +94,15 @@ func TestLogrCoreNamespace(t *testing.T) {
 			t.Errorf("expected source nested under sync, got %q", *lines)
 		}
 	})
+	t.Run("write fields under with namespace", func(t *testing.T) {
+		z, lines := logLines()
+		z.With(zap.String("top", "a"), zap.Namespace("sync")).
+			Error("bad", zap.String("id", "x"), zap.Namespace("inner"), zap.Error(errors.New("boom")))
+		const want = `"top"="a" "sync"={"id"="x" "inner"={"error"="boom"}}`
+		if len(*lines) != 1 || !strings.Contains((*lines)[0], want) {
+			t.Errorf("expected %s, got %q", want, *lines)
+		}
+	})
 	t.Run("nested error", func(t *testing.T) {
 		z, lines := logLines()
 		z.Error("bad", zap.Namespace("sync"), zap.Error(errors.New("boom")))
