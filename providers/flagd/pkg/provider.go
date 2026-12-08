@@ -97,12 +97,14 @@ func NewProvider(opts ...ProviderOption) (*Provider, error) {
 			StreamDeadlineMs:        provider.providerConfiguration.StreamDeadlineMs,
 			KeepAliveTime:           provider.providerConfiguration.KeepAliveTime,
 			ContextEnricher:         provider.providerConfiguration.ContextEnricher,
+			Evaluator:               provider.providerConfiguration.Evaluator,
 		})
 	default:
 		service = process.NewInProcessService(process.Configuration{
 			OfflineFlagSource: provider.providerConfiguration.OfflineFlagSourcePath,
 			OfflinePollMs:     provider.providerConfiguration.OfflinePollMs,
 			DeadlineMs:        provider.providerConfiguration.DeadlineMs,
+			Evaluator:         provider.providerConfiguration.Evaluator,
 		})
 	}
 

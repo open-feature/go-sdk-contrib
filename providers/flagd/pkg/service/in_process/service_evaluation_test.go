@@ -7,9 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/open-feature/flagd/core/pkg/evaluator"
 	"github.com/open-feature/flagd/core/pkg/model"
-	"github.com/open-feature/flagd/core/pkg/sync"
 	"github.com/open-feature/go-sdk/openfeature"
 )
 
@@ -439,42 +437,37 @@ type MockEvaluator struct {
 	err      error
 }
 
-func (m MockEvaluator) ResolveBooleanValue(ctx context.Context, reqID string, flagKey string, context map[string]any) (value bool, variant string, reason string, metadata model.Metadata, err error) {
+func (m MockEvaluator) ResolveBooleanValue(ctx context.Context, flagKey string, context map[string]any) (value bool, variant string, reason string, metadata model.Metadata, err error) {
 	return m.value.(bool), m.variant, m.reason, m.metadata, m.err
 }
 
-func (m MockEvaluator) ResolveStringValue(ctx context.Context, reqID string, flagKey string, context map[string]any) (value string, variant string, reason string, metadata model.Metadata, err error) {
+func (m MockEvaluator) ResolveStringValue(ctx context.Context, flagKey string, context map[string]any) (value string, variant string, reason string, metadata model.Metadata, err error) {
 	return m.value.(string), m.variant, m.reason, m.metadata, m.err
 }
 
-func (m MockEvaluator) ResolveIntValue(ctx context.Context, reqID string, flagKey string, context map[string]any) (value int64, variant string, reason string, metadata model.Metadata, err error) {
+func (m MockEvaluator) ResolveIntValue(ctx context.Context, flagKey string, context map[string]any) (value int64, variant string, reason string, metadata model.Metadata, err error) {
 	return m.value.(int64), m.variant, m.reason, m.metadata, m.err
 }
 
-func (m MockEvaluator) ResolveFloatValue(ctx context.Context, reqID string, flagKey string, context map[string]any) (value float64, variant string, reason string, metadata model.Metadata, err error) {
+func (m MockEvaluator) ResolveFloatValue(ctx context.Context, flagKey string, context map[string]any) (value float64, variant string, reason string, metadata model.Metadata, err error) {
 	return m.value.(float64), m.variant, m.reason, m.metadata, m.err
 }
 
-func (m MockEvaluator) ResolveObjectValue(ctx context.Context, reqID string, flagKey string, context map[string]any) (value map[string]any, variant string, reason string, metadata model.Metadata, err error) {
+func (m MockEvaluator) ResolveObjectValue(ctx context.Context, flagKey string, context map[string]any) (value map[string]any, variant string, reason string, metadata model.Metadata, err error) {
 	return m.value.(map[string]any), m.variant, m.reason, m.metadata, m.err
 }
 
-func (m MockEvaluator) GetState() (string, error) {
-	// ignored
-	return "", nil
-}
-
-func (m MockEvaluator) SetState(payload sync.DataSync) error {
+func (m MockEvaluator) SetFlags(string) error {
 	// ignored
 	return nil
 }
 
-func (m MockEvaluator) ResolveAllValues(ctx context.Context, reqID string, context map[string]any) ([]evaluator.AnyValue, model.Metadata, error) {
+func (m MockEvaluator) SetFlagsAndGetChangedKeys(string) ([]string, error) {
 	// ignored
-	return nil, nil, nil
+	return nil, nil
 }
 
-func (m MockEvaluator) ResolveAsAnyValue(ctx context.Context, reqID string, flagKey string, context map[string]any) evaluator.AnyValue {
+func (m MockEvaluator) FlagSetMetadata() map[string]any {
 	// ignored
-	return evaluator.AnyValue{}
+	return nil
 }

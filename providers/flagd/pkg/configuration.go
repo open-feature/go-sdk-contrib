@@ -12,6 +12,7 @@ import (
 	"github.com/open-feature/go-sdk-contrib/providers/flagd/internal/cache"
 	"github.com/open-feature/go-sdk-contrib/providers/flagd/internal/logger"
 	process "github.com/open-feature/go-sdk-contrib/providers/flagd/pkg/service/in_process"
+	flagdapi "github.com/open-feature/go-sdk-contrib/tools/flagd-api"
 	of "github.com/open-feature/go-sdk/openfeature"
 	"google.golang.org/grpc"
 )
@@ -95,6 +96,7 @@ type ProviderConfiguration struct {
 	DeadlineMs                       int
 	StreamDeadlineMs                 int
 	KeepAliveTime                    int64
+	Evaluator                        flagdapi.Evaluator
 
 	log logr.Logger
 }
@@ -482,6 +484,19 @@ func WithCustomSyncProviderAndUri(customSyncProvider sync.ISync, customSyncProvi
 	return func(p *ProviderConfiguration) {
 		p.CustomSyncProvider = customSyncProvider
 		p.CustomSyncProviderUri = customSyncProviderUri
+	}
+}
+
+// WithEvaluator sets the evaluator to use for flag evaluations. Defaults to the flagd/core JSON evaluator.
+// Only applicable in the in-process mode (in-process and file resolvers); the RPC resolver ignores it.
+//
+// Any type with the methods of flagdapi.Evaluator (module github.com/open-feature/go-sdk-contrib/tools/flagd-api)
+// can be used; since its signatures use only builtin types, implementations need not import that module.
+//
+// Experimental: this option may change or be removed in future versions.
+func WithEvaluator(evaluator flagdapi.Evaluator) ProviderOption {
+	return func(p *ProviderConfiguration) {
+		p.Evaluator = evaluator
 	}
 }
 

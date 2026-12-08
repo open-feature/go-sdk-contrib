@@ -149,6 +149,14 @@
       "versioning": "default",
       "extra-files": []
     },
+    "tools/flagd-api": {
+      "release-type": "go",
+      "package-name": "tools/flagd-api",
+      "bump-minor-pre-major": true,
+      "bump-patch-for-minor-pre-major": true,
+      "versioning": "default",
+      "extra-files": []
+    },
     "tools/flagd-http-connector": {
       "release-type": "go",
       "package-name": "tools/flagd-http-connector",

@@ -73,6 +73,29 @@ openfeature.SetProvider(provider)
 >   1. Custom sync provider
 >   2. gRPC
 
+#### Custom evaluator (experimental)
+
+By default, the in-process and file resolvers evaluate flags with flagd/core's JSON evaluator.
+`flagd.WithEvaluator` replaces it with another implementation of [`flagdapi.Evaluator`](../../tools/flagd-api), mirroring the experimental `evaluator` option of the Java flagd provider.
+The option only applies to the in-process and file resolvers; the RPC resolver ignores it.
+
+```go
+provider, err := flagd.NewProvider(
+        flagd.WithInProcessResolver(),
+        flagd.WithEvaluator(myEvaluator),
+)
+openfeature.SetProvider(provider)
+```
+
+The evaluator owns its flag storage: the provider passes the flag configuration JSON of every sync to `SetFlagsAndGetChangedKeys` and emits `PROVIDER_CONFIGURATION_CHANGED` with the returned keys.
+The interface uses only builtin types, so an evaluator does not need to import `flagd-api`, this provider or flagd/core to implement it.
+See the [flagd-api README](../../tools/flagd-api/README.md) for the conventions on reasons, error codes and metadata.
+
+For example, the Go adapter of [flagd-evaluator](https://github.com/open-feature/flagd-evaluator) (`github.com/open-feature/flagd-evaluator/go/flagdcore`, not released yet) is being built to implement this interface.
+
+> [!WARNING]
+> This option is experimental and may change in future versions.
+
 ### File mode
 
 This mode obtains the flag configurations from a local file and performs flag evaluations locally.

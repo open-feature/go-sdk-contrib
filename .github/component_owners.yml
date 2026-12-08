@@ -38,6 +38,9 @@ components:
   providers/prefab:
     - liran2000
     - semanticart
+  tools/flagd-api:
+    - bacherfl
+    - toddbaert
   tools/flagd-http-connector:
     - liran2000
 

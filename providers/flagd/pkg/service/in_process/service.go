@@ -2,8 +2,8 @@ package process
 
 import (
 	"context"
+	"errors"
 	"fmt"
-	"reflect"
 	"regexp"
 	"sync"
 	"time"
@@ -11,14 +11,13 @@ import (
 	"go.uber.org/zap"
 	googlegrpc "google.golang.org/grpc"
 
-	"github.com/open-feature/flagd/core/pkg/evaluator"
 	"github.com/open-feature/flagd/core/pkg/logger"
 	"github.com/open-feature/flagd/core/pkg/model"
-	"github.com/open-feature/flagd/core/pkg/store"
 	isync "github.com/open-feature/flagd/core/pkg/sync"
 	"github.com/open-feature/flagd/core/pkg/sync/file"
 	"github.com/open-feature/flagd/core/pkg/sync/grpc"
 	"github.com/open-feature/flagd/core/pkg/sync/grpc/credentials"
+	flagdapi "github.com/open-feature/go-sdk-contrib/tools/flagd-api"
 	of "github.com/open-feature/go-sdk/openfeature"
 )
 
@@ -35,8 +34,7 @@ const (
 // Flag configurations are obtained from supported sources.
 type InProcess struct {
 	// Core components
-	evaluator       evaluator.IEvaluator
-	flagStore       *store.Store
+	evaluator       flagdapi.Evaluator
 	syncProvider    isync.ISync
 	logger          *logger.Logger
 	configuration   Configuration
@@ -127,6 +125,10 @@ type Configuration struct {
 	DeadlineMs              int
 	StreamDeadlineMs        int
 	KeepAliveTime           int64
+	// Evaluator is the evaluator to use for flag evaluations. Defaults to flagd/core's JSON evaluator when nil.
+	//
+	// Experimental: this field may change in future versions.
+	Evaluator flagdapi.Evaluator
 }
 
 // EventSync interface for sync providers that support events
@@ -150,12 +152,15 @@ func NewInProcessService(cfg Configuration) *InProcess {
 	log := logger.NewLogger(NewRaw(), false)
 	syncProvider, uri := createSyncProvider(cfg, log)
 
-	flagStore := store.NewFlags()
-	flagStore.FlagSources = append(flagStore.FlagSources, uri)
+	flagEvaluator := cfg.Evaluator
+	if flagEvaluator == nil {
+		flagEvaluator = newFlagdCoreEvaluator(log, uri)
+	} else {
+		log.Info("using custom evaluator")
+	}
 
 	return &InProcess{
-		evaluator:       evaluator.NewJSON(log, flagStore),
-		flagStore:       flagStore,
+		evaluator:       flagEvaluator,
 		syncProvider:    syncProvider,
 		logger:          log,
 		configuration:   cfg,
@@ -329,18 +334,17 @@ func (i *InProcess) runDataSyncListener() {
 
 // processSyncData handles individual sync data updates
 func (i *InProcess) processSyncData(data isync.DataSync) {
-	// Get current state before update to detect changes
-	oldFlags, _, err := i.flagStore.GetAll(i.ctx, &store.Selector{})
-	if err != nil {
-		i.logger.Error("failed to get old flags for change detection", zap.Error(err))
-		return
+	var changedKeys []string
+	var err error
+	if dataSyncEvaluator, ok := i.evaluator.(dataSyncEvaluator); ok {
+		// default evaluator: flagd/core uses the whole payload (source, incremental updates)
+		changedKeys, err = dataSyncEvaluator.setDataSyncAndGetChangedKeys(data)
+		if errors.Is(err, errChangeDetectionUnavailable) {
+			return // logged by the evaluator
+		}
+	} else {
+		changedKeys, err = i.evaluator.SetFlagsAndGetChangedKeys(data.FlagData)
 	}
-	oldFlagMap := make(map[string]model.Flag, len(oldFlags))
-	for _, flag := range oldFlags {
-		oldFlagMap[flag.Key] = flag
-	}
-
-	err = i.evaluator.SetState(data)
 	if err != nil {
 		i.readyMu.Lock()
 		i.ready = false
@@ -384,14 +388,6 @@ func (i *InProcess) processSyncData(data isync.DataSync) {
 		close(i.shutdownChannels.initSuccess)
 	})
 
-	// Compute changed flags by comparing old and new state
-	newFlags, _, err := i.flagStore.GetAll(i.ctx, &store.Selector{})
-	if err != nil {
-		i.logger.Error("failed to get new flags for change detection", zap.Error(err))
-		return
-	}
-	changedKeys := computeChangedFlags(oldFlagMap, newFlags)
-
 	// Send config change event if there are changes
 	if len(changedKeys) > 0 {
 		i.events <- of.Event{
@@ -403,31 +399,6 @@ func (i *InProcess) processSyncData(data isync.DataSync) {
 			},
 		}
 	}
-}
-
-// computeChangedFlags compares old and new flag states and returns keys that changed
-func computeChangedFlags(oldFlagMap map[string]model.Flag, newFlags []model.Flag) []string {
-	changedKeys := make([]string, 0)
-	newKeys := make(map[string]struct{}, len(newFlags))
-
-	// Check for added or modified flags
-	for _, flag := range newFlags {
-		newKeys[flag.Key] = struct{}{}
-		oldFlag, exists := oldFlagMap[flag.Key]
-
-		if !exists || !reflect.DeepEqual(oldFlag, flag) {
-			changedKeys = append(changedKeys, flag.Key)
-		}
-	}
-
-	// Check for deleted flags
-	for key := range oldFlagMap {
-		if _, exists := newKeys[key]; !exists {
-			changedKeys = append(changedKeys, key)
-		}
-	}
-
-	return changedKeys
 }
 
 // shutdownSyncProvider gracefully shuts down the sync provider
@@ -480,10 +451,15 @@ func (i *InProcess) EventChannel() <-chan of.Event {
 }
 
 // appendMetadata adds service metadata to evaluation metadata
-func (i *InProcess) appendMetadata(evalMetadata model.Metadata) {
+func (i *InProcess) appendMetadata(evalMetadata model.Metadata) model.Metadata {
+	if evalMetadata == nil && len(i.serviceMetadata) > 0 {
+		// custom evaluators may return nil metadata
+		evalMetadata = make(model.Metadata, len(i.serviceMetadata))
+	}
 	for k, v := range i.serviceMetadata {
 		evalMetadata[k] = v
 	}
+	return evalMetadata
 }
 
 // applyDeadlineToContext applies the configured deadline to a context for unary calls
@@ -499,8 +475,8 @@ func (i *InProcess) applyDeadlineToContext(ctx context.Context) (context.Context
 func (i *InProcess) ResolveBoolean(ctx context.Context, key string, defaultValue bool, evalCtx map[string]interface{}) of.BoolResolutionDetail {
 	ctx, cancel := i.applyDeadlineToContext(ctx)
 	defer cancel()
-	value, variant, reason, metadata, err := i.evaluator.ResolveBooleanValue(ctx, "", key, evalCtx)
-	i.appendMetadata(metadata)
+	value, variant, reason, metadata, err := i.evaluator.ResolveBooleanValue(ctx, key, evalCtx)
+	metadata = i.appendMetadata(metadata)
 
 	if err != nil {
 		return of.BoolResolutionDetail{
@@ -548,8 +524,8 @@ func (i *InProcess) ResolveBoolean(ctx context.Context, key string, defaultValue
 func (i *InProcess) ResolveString(ctx context.Context, key string, defaultValue string, evalCtx map[string]interface{}) of.StringResolutionDetail {
 	ctx, cancel := i.applyDeadlineToContext(ctx)
 	defer cancel()
-	value, variant, reason, metadata, err := i.evaluator.ResolveStringValue(ctx, "", key, evalCtx)
-	i.appendMetadata(metadata)
+	value, variant, reason, metadata, err := i.evaluator.ResolveStringValue(ctx, key, evalCtx)
+	metadata = i.appendMetadata(metadata)
 
 	if err != nil {
 		return of.StringResolutionDetail{
@@ -597,8 +573,8 @@ func (i *InProcess) ResolveString(ctx context.Context, key string, defaultValue 
 func (i *InProcess) ResolveFloat(ctx context.Context, key string, defaultValue float64, evalCtx map[string]interface{}) of.FloatResolutionDetail {
 	ctx, cancel := i.applyDeadlineToContext(ctx)
 	defer cancel()
-	value, variant, reason, metadata, err := i.evaluator.ResolveFloatValue(ctx, "", key, evalCtx)
-	i.appendMetadata(metadata)
+	value, variant, reason, metadata, err := i.evaluator.ResolveFloatValue(ctx, key, evalCtx)
+	metadata = i.appendMetadata(metadata)
 
 	if err != nil {
 		return of.FloatResolutionDetail{
@@ -646,8 +622,8 @@ func (i *InProcess) ResolveFloat(ctx context.Context, key string, defaultValue f
 func (i *InProcess) ResolveInt(ctx context.Context, key string, defaultValue int64, evalCtx map[string]interface{}) of.IntResolutionDetail {
 	ctx, cancel := i.applyDeadlineToContext(ctx)
 	defer cancel()
-	value, variant, reason, metadata, err := i.evaluator.ResolveIntValue(ctx, "", key, evalCtx)
-	i.appendMetadata(metadata)
+	value, variant, reason, metadata, err := i.evaluator.ResolveIntValue(ctx, key, evalCtx)
+	metadata = i.appendMetadata(metadata)
 
 	if err != nil {
 		return of.IntResolutionDetail{
@@ -695,8 +671,8 @@ func (i *InProcess) ResolveInt(ctx context.Context, key string, defaultValue int
 func (i *InProcess) ResolveObject(ctx context.Context, key string, defaultValue interface{}, evalCtx map[string]interface{}) of.InterfaceResolutionDetail {
 	ctx, cancel := i.applyDeadlineToContext(ctx)
 	defer cancel()
-	value, variant, reason, metadata, err := i.evaluator.ResolveObjectValue(ctx, "", key, evalCtx)
-	i.appendMetadata(metadata)
+	value, variant, reason, metadata, err := i.evaluator.ResolveObjectValue(ctx, key, evalCtx)
+	metadata = i.appendMetadata(metadata)
 
 	if err != nil {
 		return of.InterfaceResolutionDetail{
@@ -788,13 +764,14 @@ func buildGrpcUri(cfg Configuration) string {
 }
 
 // mapError maps evaluation errors to OpenFeature errors
+// (see flagdapi.ErrorCode for how the error code is read).
 func mapError(flagKey string, err error) of.ResolutionError {
-	switch err.Error() {
-	case model.FlagNotFoundErrorCode:
+	switch flagdapi.ErrorCode(err) {
+	case flagdapi.ErrorCodeFlagNotFound:
 		return of.NewFlagNotFoundResolutionError(fmt.Sprintf("flag: %s not found", flagKey))
-	case model.TypeMismatchErrorCode:
+	case flagdapi.ErrorCodeTypeMismatch:
 		return of.NewTypeMismatchResolutionError(fmt.Sprintf("flag: %s evaluated type not valid", flagKey))
-	case model.ParseErrorCode:
+	case flagdapi.ErrorCodeParseError:
 		return of.NewParseErrorResolutionError(fmt.Sprintf("flag: %s parsing error", flagKey))
 	default:
 		return of.NewGeneralResolutionError(fmt.Sprintf("flag: %s unable to evaluate", flagKey))
