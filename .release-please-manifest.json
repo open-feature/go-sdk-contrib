@@ -7,7 +7,7 @@
     "providers/flipt": "0.1.6",
     "providers/from-env": "0.1.7",
     "providers/go-feature-flag": "1.2.0",
-    "providers/gcp": "0.0.1",
+    "providers/gcp": "0.0.2",
     "providers/flagsmith": "0.1.6",
     "providers/launchdarkly": "0.2.0",
     "providers/unleash": "0.1.1-alpha",
