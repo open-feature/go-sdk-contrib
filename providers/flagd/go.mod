@@ -21,6 +21,13 @@ require (
 )
 
 require (
+	github.com/cucumber/gherkin/go/v42 v42.0.1 // indirect
+	github.com/cucumber/godog v0.16.0 // indirect
+	github.com/cucumber/messages/go/v34 v34.2.1 // indirect
+	github.com/spf13/pflag v1.0.10 // indirect
+)
+
+require (
 	connectrpc.com/connect/v2 v2.0.0 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
 	github.com/diegoholiveira/jsonlogic/v3 v3.10.2 // indirect
@@ -34,6 +41,7 @@ require (
 	github.com/hashicorp/golang-lru v1.0.2 // indirect
 	github.com/open-feature/flagd-schemas v0.2.15 // indirect
 	github.com/open-feature/go-sdk-contrib/tools/flagd-api v0.0.0-00010101000000-000000000000
+	github.com/open-feature/go-sdk-contrib/tools/flagd-api-testkit v0.0.0-00010101000000-000000000000
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.2 // indirect
 	github.com/twmb/murmur3 v1.1.8 // indirect
 	github.com/x448/float16 v0.8.4 // indirect
@@ -53,3 +61,5 @@ require (
 )
 
 replace github.com/open-feature/go-sdk-contrib/tools/flagd-api => ../../tools/flagd-api
+
+replace github.com/open-feature/go-sdk-contrib/tools/flagd-api-testkit => ../../tools/flagd-api-testkit

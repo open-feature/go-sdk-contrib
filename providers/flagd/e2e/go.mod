@@ -104,6 +104,7 @@ require (
 	github.com/open-feature/flagd/core v0.19.3 // indirect
 	github.com/open-feature/go-sdk v1.20.0 // indirect
 	github.com/open-feature/go-sdk-contrib/tools/flagd-api v0.0.0-00010101000000-000000000000
+	github.com/open-feature/go-sdk-contrib/tools/flagd-api-testkit v0.0.0-00010101000000-000000000000
 	github.com/opencontainers/go-digest v1.0.0 // indirect
 	github.com/opencontainers/image-spec v1.1.1 // indirect
 	github.com/pelletier/go-toml/v2 v2.4.1 // indirect
@@ -181,3 +182,5 @@ replace github.com/open-feature/go-sdk-contrib/tests/flagd => ../../../tests/fla
 replace github.com/open-feature/go-sdk-contrib/providers/flagd => ../
 
 replace github.com/open-feature/go-sdk-contrib/tools/flagd-api => ../../../tools/flagd-api
+
+replace github.com/open-feature/go-sdk-contrib/tools/flagd-api-testkit => ../../../tools/flagd-api-testkit
