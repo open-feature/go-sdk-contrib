@@ -4,12 +4,12 @@ go 1.26.0
 
 require (
 	github.com/cucumber/godog v0.16.0
-	github.com/open-feature/go-sdk-contrib/providers/flagd v0.8.0
+	github.com/open-feature/go-sdk-contrib/providers/flagd v0.8.1
 	github.com/open-feature/go-sdk-contrib/tests/flagd v1.7.0
 )
 
 require (
-	buf.build/gen/go/open-feature/flagd/connectrpc/go v1.21.0-20260824202443-4824facda674.1 // indirect
+	buf.build/gen/go/open-feature/flagd/connectrpc/go v1.21.1-20260824202443-4824facda674.1 // indirect
 	buf.build/gen/go/open-feature/flagd/grpc/go v1.6.2-20260824202443-4824facda674.1 // indirect
 	buf.build/gen/go/open-feature/flagd/protocolbuffers/go v1.36.12-20260824202443-4824facda674.2 // indirect
 	connectrpc.com/connect v1.21.1 // indirect
@@ -28,7 +28,7 @@ require (
 	github.com/compose-spec/compose-go/v2 v2.13.0 // indirect
 	github.com/containerd/console v1.0.5 // indirect
 	github.com/containerd/containerd/api v1.11.1 // indirect
-	github.com/containerd/containerd/v2 v2.2.9 // indirect
+	github.com/containerd/containerd/v2 v2.2.10 // indirect
 	github.com/containerd/continuity v0.5.0 // indirect
 	github.com/containerd/errdefs v1.0.0 // indirect
 	github.com/containerd/errdefs/pkg v0.3.0 // indirect
