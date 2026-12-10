@@ -48,8 +48,8 @@ github.com/open-feature/flagd-schemas v0.2.15 h1:Oztbc2MCX5LUFNhYAVj3A0K2IroK1Dz
 github.com/open-feature/flagd-schemas v0.2.15/go.mod h1:C0jnJ4C3j2LzGuqKgLDdTsdfKEWQp6sOHZyxu3QohFU=
 github.com/open-feature/flagd/core v0.19.3 h1:XI4/MyyljPfW5Eo0fHXIrg2PxPvlmMKPVAhX6OUO8ck=
 github.com/open-feature/flagd/core v0.19.3/go.mod h1:maIUkmmUKmqwmvqYzaNX/RgxiH8twRTy6O30AUjGCCQ=
-github.com/open-feature/go-sdk v1.20.0 h1:cQV15LaPAQi1bLEoR2KHlzVxm6UuEqrohJ7qXVq+ZAk=
-github.com/open-feature/go-sdk v1.20.0/go.mod h1:lnLzUUPhw3J9gfj1utYmc7vXG9eM0apShLvr/rGAyCs=
+github.com/open-feature/go-sdk v1.20.1 h1:HXSvpFCPBh+JOZbky2vW9wxT+GObZSJiHgIzPQ+hs/Q=
+github.com/open-feature/go-sdk v1.20.1/go.mod h1:Oav12dNgWWmBwmuGSE7ZghgMOcAzx9oN2QJwRENHzBM=
 github.com/open-feature/go-sdk-contrib/providers/flagd v0.8.1 h1:CK8JIKhM8iuZB6uQQgIuWD5vJ/E5dvsWUueRgxvgDao=
 github.com/open-feature/go-sdk-contrib/providers/flagd v0.8.1/go.mod h1:2n12DHPWe6RENyIPwmV1yGneTuCFS8PSXMFCA2T7A+Y=
 github.com/santhosh-tekuri/jsonschema/v6 v6.0.3 h1:1EYB5IzjZawrrnELUi78f9fPu57HuXjmddZPjrls/28=
