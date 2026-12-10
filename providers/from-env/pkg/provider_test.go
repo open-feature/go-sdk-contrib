@@ -636,6 +636,43 @@ func TestIntFromEnv(t *testing.T) {
 	}
 }
 
+func TestIntFromEnvResolutionErrors(t *testing.T) {
+	tests := map[string]struct {
+		flagKey      string
+		envValue     string
+		expectedCode openfeature.ErrorCode
+	}{
+		"flag not found": {
+			flagKey:      "MY_MISSING_INT_FLAG",
+			expectedCode: openfeature.FlagNotFoundCode,
+		},
+		"invalid flag definition": {
+			flagKey:      "MY_INVALID_INT_FLAG",
+			envValue:     "not json",
+			expectedCode: openfeature.ParseErrorCode,
+		},
+	}
+
+	for name, test := range tests {
+		t.Run(name, func(t *testing.T) {
+			if test.envValue != "" {
+				t.Setenv(test.flagKey, test.envValue)
+			}
+			p := fromEnv.NewProvider()
+			res := p.IntEvaluation(t.Context(), test.flagKey, 1, nil)
+			if res.Value != 1 {
+				t.Fatalf("unexpected Value received, expected 1, got %v", res.Value)
+			}
+			if res.Reason != openfeature.ErrorReason {
+				t.Fatalf("unexpected Reason received, expected %v, got %v", openfeature.ErrorReason, res.Reason)
+			}
+			if code := res.ResolutionDetail().ErrorCode; code != test.expectedCode {
+				t.Fatalf("unexpected ErrorCode received, expected %v, got %v", test.expectedCode, code)
+			}
+		})
+	}
+}
+
 func TestObjectFromEnv(t *testing.T) {
 	tests := map[string]struct {
 		flagKey                 string
