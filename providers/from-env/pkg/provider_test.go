@@ -636,6 +636,72 @@ func TestIntFromEnv(t *testing.T) {
 	}
 }
 
+func TestResolutionErrorCodes(t *testing.T) {
+	type result struct {
+		value  any
+		detail openfeature.ProviderResolutionDetail
+	}
+	evaluations := map[string]struct {
+		defaultValue any
+		evaluate     func(p *fromEnv.FromEnvProvider, flagKey string) result
+	}{
+		"bool": {true, func(p *fromEnv.FromEnvProvider, flagKey string) result {
+			r := p.BooleanEvaluation(t.Context(), flagKey, true, nil)
+			return result{r.Value, r.ProviderResolutionDetail}
+		}},
+		"string": {"default", func(p *fromEnv.FromEnvProvider, flagKey string) result {
+			r := p.StringEvaluation(t.Context(), flagKey, "default", nil)
+			return result{r.Value, r.ProviderResolutionDetail}
+		}},
+		"int": {int64(1), func(p *fromEnv.FromEnvProvider, flagKey string) result {
+			r := p.IntEvaluation(t.Context(), flagKey, 1, nil)
+			return result{r.Value, r.ProviderResolutionDetail}
+		}},
+		"float": {1.5, func(p *fromEnv.FromEnvProvider, flagKey string) result {
+			r := p.FloatEvaluation(t.Context(), flagKey, 1.5, nil)
+			return result{r.Value, r.ProviderResolutionDetail}
+		}},
+		"object": {"default", func(p *fromEnv.FromEnvProvider, flagKey string) result {
+			r := p.ObjectEvaluation(t.Context(), flagKey, "default", nil)
+			return result{r.Value, r.ProviderResolutionDetail}
+		}},
+	}
+	tests := map[string]struct {
+		envValue     string
+		expectedCode openfeature.ErrorCode
+	}{
+		"flag not found": {
+			expectedCode: openfeature.FlagNotFoundCode,
+		},
+		"invalid flag definition": {
+			envValue:     "not json",
+			expectedCode: openfeature.ParseErrorCode,
+		},
+	}
+
+	for evalName, eval := range evaluations {
+		for name, test := range tests {
+			t.Run(evalName+"/"+name, func(t *testing.T) {
+				flagKey := "MY_ERROR_FLAG"
+				if test.envValue != "" {
+					t.Setenv(flagKey, test.envValue)
+				}
+				p := fromEnv.NewProvider()
+				res := eval.evaluate(p, flagKey)
+				if res.value != eval.defaultValue {
+					t.Fatalf("unexpected Value received, expected %v, got %v", eval.defaultValue, res.value)
+				}
+				if res.detail.Reason != openfeature.ErrorReason {
+					t.Fatalf("unexpected Reason received, expected %v, got %v", openfeature.ErrorReason, res.detail.Reason)
+				}
+				if code := res.detail.ResolutionDetail().ErrorCode; code != test.expectedCode {
+					t.Fatalf("unexpected ErrorCode received, expected %v, got %v", test.expectedCode, code)
+				}
+			})
+		}
+	}
+}
+
 func TestObjectFromEnv(t *testing.T) {
 	tests := map[string]struct {
 		flagKey                 string
