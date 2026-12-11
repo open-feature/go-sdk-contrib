@@ -1,7 +1,6 @@
 package awsssm
 
 import (
-	"context"
 	"fmt"
 	"reflect"
 	"testing"
@@ -13,7 +12,7 @@ import (
 
 func TestNewAWSService(t *testing.T) {
 
-	cfg, err := config.LoadDefaultConfig(context.Background())
+	cfg, err := config.LoadDefaultConfig(t.Context())
 
 	if err != nil {
 		t.Fatalf("Failed to load AWS config: %v", err)
@@ -36,7 +35,7 @@ func TestResolveBoolean(t *testing.T) {
 		client: mockClient,
 	}
 
-	result := aws.ResolveBoolean(context.Background(), "test", false, openfeature.FlattenedContext{})
+	result := aws.ResolveBoolean(t.Context(), "test", false, openfeature.FlattenedContext{})
 	if !result.Value {
 		t.Errorf("Expected true, got %v", result.Value)
 	}
@@ -50,7 +49,7 @@ func TestResolveBoolean(t *testing.T) {
 	aws = &awsService{
 		client: mockClient,
 	}
-	result = aws.ResolveBoolean(context.Background(), "test", false, openfeature.FlattenedContext{})
+	result = aws.ResolveBoolean(t.Context(), "test", false, openfeature.FlattenedContext{})
 	if result.Value != false {
 		t.Errorf("Expected default value in error case, got %v", result.Value)
 	}
@@ -67,7 +66,7 @@ func TestResolveString(t *testing.T) {
 		client: mockClient,
 	}
 
-	result := aws.ResolveString(context.Background(), "test", "default", openfeature.FlattenedContext{})
+	result := aws.ResolveString(t.Context(), "test", "default", openfeature.FlattenedContext{})
 	if result.Value != "mock-value" {
 		t.Errorf("Expected mock-value, got %v", result.Value)
 	}
@@ -81,7 +80,7 @@ func TestResolveString(t *testing.T) {
 	aws = &awsService{
 		client: mockClient,
 	}
-	result = aws.ResolveString(context.Background(), "test", "default", openfeature.FlattenedContext{})
+	result = aws.ResolveString(t.Context(), "test", "default", openfeature.FlattenedContext{})
 	if result.Value != "default" {
 		t.Errorf("Expected default value in error case, got %v", result.Value)
 	}
@@ -98,7 +97,7 @@ func TestResolveBooleanError(t *testing.T) {
 		client: mockClient,
 	}
 
-	result := aws.ResolveBoolean(context.Background(), "test", false, openfeature.FlattenedContext{})
+	result := aws.ResolveBoolean(t.Context(), "test", false, openfeature.FlattenedContext{})
 	if result.Value != false {
 		t.Errorf("Expected default value in error case, got %v", result.Value)
 	}
@@ -115,7 +114,7 @@ func TestResolveStringError(t *testing.T) {
 		client: mockClient,
 	}
 
-	result := aws.ResolveString(context.Background(), "test", "default", openfeature.FlattenedContext{})
+	result := aws.ResolveString(t.Context(), "test", "default", openfeature.FlattenedContext{})
 	if result.Value != "default" {
 		t.Errorf("Expected default value in error case, got %v", result.Value)
 	}
@@ -132,7 +131,7 @@ func TestResolveObject(t *testing.T) {
 		client: mockClient,
 	}
 
-	result := aws.ResolveObject(context.Background(), "test", map[string]any{"color": "default"}, openfeature.FlattenedContext{})
+	result := aws.ResolveObject(t.Context(), "test", map[string]any{"color": "default"}, openfeature.FlattenedContext{})
 	want := map[string]any{"color": "red", "size": float64(3)}
 	if !reflect.DeepEqual(result.Value, want) {
 		t.Errorf("Expected %v, got %v", want, result.Value)
@@ -148,7 +147,7 @@ func TestResolveObject(t *testing.T) {
 		client: mockClient,
 	}
 	defaultValue := map[string]any{"color": "default"}
-	result = aws.ResolveObject(context.Background(), "test", defaultValue, openfeature.FlattenedContext{})
+	result = aws.ResolveObject(t.Context(), "test", defaultValue, openfeature.FlattenedContext{})
 	if !reflect.DeepEqual(result.Value, defaultValue) {
 		t.Errorf("Expected default value in error case, got %v", result.Value)
 	}
