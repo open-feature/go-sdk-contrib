@@ -3,6 +3,7 @@ package awsssm
 import (
 	"context"
 	"fmt"
+	"reflect"
 	"testing"
 
 	"github.com/aws/aws-sdk-go-v2/config"
@@ -120,5 +121,41 @@ func TestResolveStringError(t *testing.T) {
 	}
 	if result.ProviderResolutionDetail.Reason != openfeature.ErrorReason {
 		t.Errorf("Expected ErrorReason, got %v", result.ProviderResolutionDetail.Reason)
+	}
+}
+
+func TestResolveObject(t *testing.T) {
+	mockClient := NewMockSSMClient()
+	mockClient.WithResponse("test", `{"color":"red","size":3}`, types.ParameterTypeString)
+
+	aws := &awsService{
+		client: mockClient,
+	}
+
+	result := aws.ResolveObject(context.Background(), "test", map[string]any{"color": "default"}, openfeature.FlattenedContext{})
+	want := map[string]any{"color": "red", "size": float64(3)}
+	if !reflect.DeepEqual(result.Value, want) {
+		t.Errorf("Expected %v, got %v", want, result.Value)
+	}
+	if result.ProviderResolutionDetail.Reason != openfeature.StaticReason {
+		t.Errorf("Expected StaticReason, got %v", result.ProviderResolutionDetail.Reason)
+	}
+
+	mockClient = NewMockSSMClient()
+	mockClient.WithResponse("test", "not-json", types.ParameterTypeString)
+
+	aws = &awsService{
+		client: mockClient,
+	}
+	defaultValue := map[string]any{"color": "default"}
+	result = aws.ResolveObject(context.Background(), "test", defaultValue, openfeature.FlattenedContext{})
+	if !reflect.DeepEqual(result.Value, defaultValue) {
+		t.Errorf("Expected default value in error case, got %v", result.Value)
+	}
+	if result.ProviderResolutionDetail.Reason != openfeature.ErrorReason {
+		t.Errorf("Expected ErrorReason, got %v", result.ProviderResolutionDetail.Reason)
+	}
+	if code := result.ProviderResolutionDetail.ResolutionDetail().ErrorCode; code != openfeature.ParseErrorCode {
+		t.Errorf("Expected ParseErrorCode, got %v", code)
 	}
 }
