@@ -17,7 +17,7 @@ import (
 // The OpenFeature Provider Conformance Suite against the Flagsmith provider, in both evaluation
 // modes: remote, where the backend evaluates, and local, where this SDK does.
 //
-// Backend and findings: https://github.com/aepfli/flagsmith-tck-testbed
+// Backend and findings: https://github.com/Flagsmith/flagsmith-tck-testbed
 
 const (
 	// Fixed by the testbed; the control API cannot hand connection parameters to a provider.

@@ -18,7 +18,7 @@ Both failures carry a `KnownDeviation` and one of them is a genuine provider def
 fail".
 
 It stays a draft because the testbed image lives in a personal namespace
-([aepfli/flagsmith-tck-testbed](https://github.com/aepfli/flagsmith-tck-testbed)), and a contrib
+([Flagsmith/flagsmith-tck-testbed](https://github.com/Flagsmith/flagsmith-tck-testbed)), and a contrib
 repo's CI should not depend on it until it has a permanent home.
 
 > Read the counts from the suite's own summary, not from `go test`. `go test` prints a PASS line for

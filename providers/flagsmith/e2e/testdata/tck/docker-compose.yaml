@@ -1,5 +1,5 @@
 # The Flagsmith provider-TCK backend: the Flagsmith Edge Proxy with a launchpad implementing the
-# control API as its upstream. https://github.com/aepfli/flagsmith-tck-testbed
+# control API as its upstream. https://github.com/Flagsmith/flagsmith-tck-testbed
 #
 # The service is named "backend" because that is the TCK's default.
 #
@@ -11,7 +11,7 @@
 # outage scenario.
 services:
   backend:
-    image: ${FLAGSMITH_TESTBED_IMAGE:-ghcr.io/aepfli/flagsmith-tck-testbed:0.1.0}
+    image: ${FLAGSMITH_TESTBED_IMAGE:-ghcr.io/flagsmith/flagsmith-tck-testbed:0.6.0}
     ports:
       - 8000 # Edge Proxy -- what the provider under test talks to
       - 8080 # launchpad -- control API, exposed by the TCK automatically
