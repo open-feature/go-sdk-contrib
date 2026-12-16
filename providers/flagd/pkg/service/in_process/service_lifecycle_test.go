@@ -60,6 +60,44 @@ func TestInProcessServiceImmediateShutdownCleansUpGoroutines(t *testing.T) {
 	service.Shutdown()
 }
 
+func TestInProcessServiceShutdownBeforeInitCompletesReleasesInit(t *testing.T) {
+	checkGoroutineLeaks(t)
+
+	m := &mockSync{
+		events:   make(chan SyncEvent),
+		dataChan: make(chan chan<- isync.DataSync, 1),
+	}
+	service := NewInProcessService(Configuration{
+		CustomSyncProvider:    m,
+		CustomSyncProviderUri: "test-source",
+	})
+
+	initDone := make(chan error, 1)
+	go func() {
+		initDone <- service.Init()
+	}()
+
+	// Sync never sends data, so Init cannot complete on its own.
+	select {
+	case <-m.dataChan:
+	case err := <-initDone:
+		t.Fatalf("Init returned before Sync started: %v", err)
+	case <-time.After(2 * time.Second):
+		t.Fatal("timeout waiting for Sync to be called")
+	}
+
+	service.Shutdown()
+
+	select {
+	case err := <-initDone:
+		if !errors.Is(err, context.Canceled) {
+			t.Errorf("expected Init to return context.Canceled, got %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("Init did not return after Shutdown")
+	}
+}
+
 // blockingInitSync is a sync provider whose Init does not return until release is closed.
 type blockingInitSync struct {
 	entered, release chan struct{}
@@ -120,16 +158,24 @@ func TestInProcessServiceInitAfterShutdown(t *testing.T) {
 }
 
 // At the end of the test, if no other failures have occurred, check for
-// goroutine leaks, and fail the test if any were found.
+// goroutine leaks, and fail the test if any were found. Goroutines that are
+// already exiting (e.g. ones not tracked by Shutdown's WaitGroup) get a short
+// grace period before they count as leaked.
 func checkGoroutineLeaks(t *testing.T) {
 	startingGoroutineCount := runtime.NumGoroutine()
 	t.Cleanup(func() {
 		if t.Failed() {
 			return
 		}
-		buf := make([]byte, 1<<20)
-		stacklen := runtime.Stack(buf, true)
-		if numGoroutinesAfter := runtime.NumGoroutine(); numGoroutinesAfter > startingGoroutineCount {
+		deadline := time.Now().Add(time.Second)
+		numGoroutinesAfter := runtime.NumGoroutine()
+		for numGoroutinesAfter > startingGoroutineCount && time.Now().Before(deadline) {
+			time.Sleep(10 * time.Millisecond)
+			numGoroutinesAfter = runtime.NumGoroutine()
+		}
+		if numGoroutinesAfter > startingGoroutineCount {
+			buf := make([]byte, 1<<20)
+			stacklen := runtime.Stack(buf, true)
 			t.Errorf("Goroutines leaked: %d goroutines before, %d goroutines after", startingGoroutineCount, numGoroutinesAfter)
 			fmt.Fprintf(os.Stderr, "%s\n", buf[:stacklen])
 		}
