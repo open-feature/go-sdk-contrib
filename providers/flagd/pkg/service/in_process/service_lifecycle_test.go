@@ -98,10 +98,11 @@ func TestInProcessServiceShutdownBeforeInitCompletesReleasesInit(t *testing.T) {
 	}
 }
 
-// blockingInitSync is a sync provider whose Init does not return until release is closed.
+// blockingInitSync is a sync provider whose Init does not return until release
+// is closed. It counts its Sync and Shutdown calls.
 type blockingInitSync struct {
 	entered, release chan struct{}
-	syncs            atomic.Int32
+	syncs, shutdowns atomic.Int32
 }
 
 func (b *blockingInitSync) Init(context.Context) error { close(b.entered); <-b.release; return nil }
@@ -112,9 +113,11 @@ func (b *blockingInitSync) Sync(ctx context.Context, _ chan<- isync.DataSync) er
 	return nil
 }
 func (b *blockingInitSync) ReSync(context.Context, chan<- isync.DataSync) error { return nil }
+func (b *blockingInitSync) Shutdown() error                                     { b.shutdowns.Add(1); return nil }
 
 // A Shutdown while Init is still in the sync provider's Init, as after
-// Provider.Init gave up at its deadline, keeps that Init from starting the sync.
+// Provider.Init gave up at its deadline, keeps that Init from starting the sync,
+// and that Init closes the sync provider it initialized.
 func TestInProcessServiceShutdownDuringSyncProviderInit(t *testing.T) {
 	checkGoroutineLeaks(t)
 
@@ -138,6 +141,9 @@ func TestInProcessServiceShutdownDuringSyncProviderInit(t *testing.T) {
 	}
 	if n := syncProvider.syncs.Load(); n != 0 {
 		t.Fatalf("Sync was started %d times after Shutdown", n)
+	}
+	if n := syncProvider.shutdowns.Load(); n != 1 {
+		t.Fatalf("the sync provider was shut down %d times, want 1", n)
 	}
 }
 
