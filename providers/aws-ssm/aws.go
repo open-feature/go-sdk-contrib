@@ -2,6 +2,7 @@ package awsssm
 
 import (
 	"context"
+	"encoding/json"
 	"strconv"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -179,8 +180,19 @@ func (svc *awsService) ResolveObject(ctx context.Context, flag string, defaultVa
 		}
 	}
 
+	var obj any
+	if err := json.Unmarshal([]byte(*res.Parameter.Value), &obj); err != nil {
+		return openfeature.InterfaceResolutionDetail{
+			Value: defaultValue,
+			ProviderResolutionDetail: openfeature.ProviderResolutionDetail{
+				Reason:          openfeature.ErrorReason,
+				ResolutionError: openfeature.NewParseErrorResolutionError(err.Error()),
+			},
+		}
+	}
+
 	return openfeature.InterfaceResolutionDetail{
-		Value: defaultValue,
+		Value: obj,
 		ProviderResolutionDetail: openfeature.ProviderResolutionDetail{
 			Reason: openfeature.StaticReason,
 			FlagMetadata: openfeature.FlagMetadata{
