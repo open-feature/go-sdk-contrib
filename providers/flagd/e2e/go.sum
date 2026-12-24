@@ -314,6 +314,7 @@ github.com/open-feature/flagd/core v0.20.0 h1:xYS90mQB2JHmDQYAJNG01PjH2wtdgNpe9b
 github.com/open-feature/flagd/core v0.20.0/go.mod h1:VNK6i8NiLhob8zAoZzjGAWZRHfMWPzBCNDe/Al5fJwg=
 github.com/open-feature/go-sdk v1.20.1 h1:HXSvpFCPBh+JOZbky2vW9wxT+GObZSJiHgIzPQ+hs/Q=
 github.com/open-feature/go-sdk v1.20.1/go.mod h1:Oav12dNgWWmBwmuGSE7ZghgMOcAzx9oN2QJwRENHzBM=
+github.com/open-feature/go-sdk-contrib/tests/flagd/v2 v2.3.0/go.mod h1:1lOebLNEhcld8SAjzl4mTbqhSbREQGeRFIq8yXES7M4=
 github.com/opencontainers/go-digest v1.0.0 h1:apOUWs51W5PlhuyGyz9FCeeBIOUDA/6nW8Oi/yOhh5U=
 github.com/opencontainers/go-digest v1.0.0/go.mod h1:0JzlMkj0TRzQZfJkVvzbP0HBR3IKzErnv2BNG4W4MAM=
 github.com/opencontainers/image-spec v1.1.1 h1:y0fUlFfIZhPF1W537XOLg0/fcx6zcHCJwooC2xJA040=
