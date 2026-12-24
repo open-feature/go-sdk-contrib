@@ -63,7 +63,7 @@ func TestBooleanEvaluation(t *testing.T) {
 			evaluator: MockEvaluator{
 				value:    false,
 				variant:  "",
-				reason:   model.FallbackReason,
+				reason:   model.DefaultReason,
 				metadata: make(map[string]interface{}),
 				err:      nil,
 			},
@@ -74,12 +74,28 @@ func TestBooleanEvaluation(t *testing.T) {
 				FlagMetadata: make(map[string]interface{}),
 			},
 		},
+		{
+			name: "Boolean null variant with custom reason returns code default",
+			evaluator: MockEvaluator{
+				value:    false,
+				variant:  "",
+				reason:   "OFF_BY_POLICY",
+				metadata: make(map[string]interface{}),
+				err:      nil,
+			},
+			value: true,
+			resDetail: openfeature.ProviderResolutionDetail{
+				Reason:       openfeature.Reason("OFF_BY_POLICY"),
+				Variant:      "",
+				FlagMetadata: make(map[string]interface{}),
+			},
+		},
 	}
 
 	for _, test := range tests {
 		inProcessService := InProcess{evaluator: test.evaluator}
 		defaultValue := false
-		if test.evaluator.reason == model.FallbackReason {
+		if test.evaluator.variant == "" && test.evaluator.err == nil {
 			defaultValue = true
 		}
 		booleanEval := inProcessService.ResolveBoolean(context.Background(), "any", defaultValue, make(map[string]interface{}))
@@ -127,7 +143,7 @@ func TestStringEvaluation(t *testing.T) {
 			evaluator: MockEvaluator{
 				value:    "",
 				variant:  "",
-				reason:   model.FallbackReason,
+				reason:   model.DefaultReason,
 				metadata: make(map[string]interface{}),
 				err:      nil,
 			},
@@ -143,7 +159,7 @@ func TestStringEvaluation(t *testing.T) {
 	for _, test := range tests {
 		inProcessService := InProcess{evaluator: test.evaluator}
 		defaultValue := ""
-		if test.evaluator.reason == model.FallbackReason {
+		if test.evaluator.variant == "" && test.evaluator.err == nil {
 			defaultValue = "my-default"
 		}
 		stringEval := inProcessService.ResolveString(context.Background(), "any", defaultValue, make(map[string]interface{}))
@@ -191,7 +207,7 @@ func TestFloatEvaluation(t *testing.T) {
 			evaluator: MockEvaluator{
 				value:    0.0,
 				variant:  "",
-				reason:   model.FallbackReason,
+				reason:   model.DefaultReason,
 				metadata: make(map[string]interface{}),
 				err:      nil,
 			},
@@ -207,7 +223,7 @@ func TestFloatEvaluation(t *testing.T) {
 	for _, test := range tests {
 		inProcessService := InProcess{evaluator: test.evaluator}
 		defaultValue := 0.0
-		if test.evaluator.reason == model.FallbackReason {
+		if test.evaluator.variant == "" && test.evaluator.err == nil {
 			defaultValue = 42.5
 		}
 		floatEval := inProcessService.ResolveFloat(context.Background(), "any", defaultValue, make(map[string]interface{}))
@@ -255,7 +271,7 @@ func TestIntEvaluation(t *testing.T) {
 			evaluator: MockEvaluator{
 				value:    int64(0),
 				variant:  "",
-				reason:   model.FallbackReason,
+				reason:   model.DefaultReason,
 				metadata: make(map[string]interface{}),
 				err:      nil,
 			},
@@ -271,7 +287,7 @@ func TestIntEvaluation(t *testing.T) {
 	for _, test := range tests {
 		inProcessService := InProcess{evaluator: test.evaluator}
 		defaultValue := int64(0)
-		if test.evaluator.reason == model.FallbackReason {
+		if test.evaluator.variant == "" && test.evaluator.err == nil {
 			defaultValue = 99
 		}
 		intEval := inProcessService.ResolveInt(context.Background(), "any", defaultValue, make(map[string]interface{}))
@@ -323,7 +339,7 @@ func TestObjectEvaluation(t *testing.T) {
 			evaluator: MockEvaluator{
 				value:    make(map[string]interface{}),
 				variant:  "",
-				reason:   model.FallbackReason,
+				reason:   model.DefaultReason,
 				metadata: make(map[string]interface{}),
 				err:      nil,
 			},
@@ -341,7 +357,7 @@ func TestObjectEvaluation(t *testing.T) {
 	for _, test := range tests {
 		inProcessService := InProcess{evaluator: test.evaluator}
 		defaultValue := make(map[string]interface{})
-		if test.evaluator.reason == model.FallbackReason {
+		if test.evaluator.variant == "" && test.evaluator.err == nil {
 			defaultValue = defaultObj
 		}
 		objEval := inProcessService.ResolveObject(context.Background(), "any", defaultValue, make(map[string]interface{}))

@@ -516,21 +516,12 @@ func (i *InProcess) ResolveBoolean(ctx context.Context, key string, defaultValue
 		}
 	}
 
-	if reason == model.DisabledReason {
+	// no variant means no value; reason is free-form
+	if variant == "" {
 		return of.BoolResolutionDetail{
 			Value: defaultValue,
 			ProviderResolutionDetail: of.ProviderResolutionDetail{
-				Reason:       of.Reason(model.DisabledReason),
-				FlagMetadata: metadata,
-			},
-		}
-	}
-
-	if reason == model.FallbackReason {
-		return of.BoolResolutionDetail{
-			Value: defaultValue,
-			ProviderResolutionDetail: of.ProviderResolutionDetail{
-				Reason:       of.DefaultReason,
+				Reason:       of.Reason(reason),
 				FlagMetadata: metadata,
 			},
 		}
@@ -565,21 +556,12 @@ func (i *InProcess) ResolveString(ctx context.Context, key string, defaultValue 
 		}
 	}
 
-	if reason == model.DisabledReason {
+	// no variant means no value; reason is free-form
+	if variant == "" {
 		return of.StringResolutionDetail{
 			Value: defaultValue,
 			ProviderResolutionDetail: of.ProviderResolutionDetail{
-				Reason:       of.Reason(model.DisabledReason),
-				FlagMetadata: metadata,
-			},
-		}
-	}
-
-	if reason == model.FallbackReason {
-		return of.StringResolutionDetail{
-			Value: defaultValue,
-			ProviderResolutionDetail: of.ProviderResolutionDetail{
-				Reason:       of.DefaultReason,
+				Reason:       of.Reason(reason),
 				FlagMetadata: metadata,
 			},
 		}
@@ -614,21 +596,12 @@ func (i *InProcess) ResolveFloat(ctx context.Context, key string, defaultValue f
 		}
 	}
 
-	if reason == model.DisabledReason {
+	// no variant means no value; reason is free-form
+	if variant == "" {
 		return of.FloatResolutionDetail{
 			Value: defaultValue,
 			ProviderResolutionDetail: of.ProviderResolutionDetail{
-				Reason:       of.Reason(model.DisabledReason),
-				FlagMetadata: metadata,
-			},
-		}
-	}
-
-	if reason == model.FallbackReason {
-		return of.FloatResolutionDetail{
-			Value: defaultValue,
-			ProviderResolutionDetail: of.ProviderResolutionDetail{
-				Reason:       of.DefaultReason,
+				Reason:       of.Reason(reason),
 				FlagMetadata: metadata,
 			},
 		}
@@ -663,21 +636,12 @@ func (i *InProcess) ResolveInt(ctx context.Context, key string, defaultValue int
 		}
 	}
 
-	if reason == model.DisabledReason {
+	// no variant means no value; reason is free-form
+	if variant == "" {
 		return of.IntResolutionDetail{
 			Value: defaultValue,
 			ProviderResolutionDetail: of.ProviderResolutionDetail{
-				Reason:       of.Reason(model.DisabledReason),
-				FlagMetadata: metadata,
-			},
-		}
-	}
-
-	if reason == model.FallbackReason {
-		return of.IntResolutionDetail{
-			Value: defaultValue,
-			ProviderResolutionDetail: of.ProviderResolutionDetail{
-				Reason:       of.DefaultReason,
+				Reason:       of.Reason(reason),
 				FlagMetadata: metadata,
 			},
 		}
@@ -712,21 +676,12 @@ func (i *InProcess) ResolveObject(ctx context.Context, key string, defaultValue 
 		}
 	}
 
-	if reason == model.DisabledReason {
+	// no variant means no value; reason is free-form
+	if variant == "" {
 		return of.InterfaceResolutionDetail{
 			Value: defaultValue,
 			ProviderResolutionDetail: of.ProviderResolutionDetail{
-				Reason:       of.Reason(model.DisabledReason),
-				FlagMetadata: metadata,
-			},
-		}
-	}
-
-	if reason == model.FallbackReason {
-		return of.InterfaceResolutionDetail{
-			Value: defaultValue,
-			ProviderResolutionDetail: of.ProviderResolutionDetail{
-				Reason:       of.DefaultReason,
+				Reason:       of.Reason(reason),
 				FlagMetadata: metadata,
 			},
 		}

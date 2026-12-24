@@ -29,6 +29,8 @@ func TestRPCProviderE2E(t *testing.T) {
 	tags := "@rpc" + // rpc resolver scenarios
 		" && ~@unixsocket" + // unix socket channel not supported
 		" && ~@targetURI" + // target-uri scenarios not supported
+		" && ~@metadata-change" + // flag set metadata change events not supported
+		" && ~@change-event-excludes-unchanged" + // event payload steps are unimplemented
 		" && ~@deprecated" +
 		" && ~@fractional-v1" + // legacy fractional algorithm
 		" && ~@fractional-v2" // pre-cbor fractional algorithm
