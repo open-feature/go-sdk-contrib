@@ -1,5 +1,30 @@
 # Changelog
 
+## [0.8.2](https://github.com/open-feature/go-sdk-contrib/compare/providers/flagd/v0.8.1...providers/flagd/v0.8.2) (2026-12-24)
+
+
+### `resolve` targeting operator
+
+This release adds support for `resolve`, a terminal targeting operator: wherever a rule would return a variant name, it can return `resolve` instead, ending evaluation with that variant plus a custom reason and metadata ([ADR](https://github.com/open-feature/flagd/blob/main/docs/architecture-decisions/targeting-variant-metadata.md)).
+
+Currently every rule-driven result reports `TARGETING_MATCH`, so consumers can't tell which branch of a rule fired, or why. With `resolve`, each branch can say so, e.g. reason `BETA_TESTER` with `details: "internal beta list"`.
+
+> [!IMPORTANT]
+> Upgrade flagd and all in-process providers before using `resolve` in flag configurations. Older versions don't support it, and fail to evaluate flags that use it.
+
+See [flagd/#2090](https://github.com/open-feature/flagd/issues/2090) for the supported versions.
+
+### 🐛 Bug Fixes
+
+* **flagd:** return from in-process Init when Shutdown cancels it ([#1131](https://github.com/open-feature/go-sdk-contrib/issues/1131)) ([8844c7f](https://github.com/open-feature/go-sdk-contrib/commit/8844c7fe476f776c84d773d8868e440fca1f6ef6))
+* **security:** update module github.com/containerd/containerd/v2 to v2.2.10 [security] ([#1098](https://github.com/open-feature/go-sdk-contrib/issues/1098)) ([a904ce2](https://github.com/open-feature/go-sdk-contrib/commit/a904ce28a9e829c8d27f7d464eb8e733dd350c72))
+* **security:** update module github.com/klauspost/compress to v1.20.2 [security] ([#1162](https://github.com/open-feature/go-sdk-contrib/issues/1162)) ([d705c34](https://github.com/open-feature/go-sdk-contrib/commit/d705c344708f2fd4c0358e358068e5807013ae17))
+
+
+### ✨ New Features
+
+* **flagd:** support the resolve operator ([#1181](https://github.com/open-feature/go-sdk-contrib/issues/1181)) ([f82fdbf](https://github.com/open-feature/go-sdk-contrib/commit/f82fdbfc89b0139ca1606f5fd6ac0646fea3a9db))
+
 ## [0.8.1](https://github.com/open-feature/go-sdk-contrib/compare/providers/flagd/v0.8.0...providers/flagd/v0.8.1) (2026-11-17)
 
 
