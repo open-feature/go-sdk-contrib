@@ -3,6 +3,17 @@
 ## [0.8.2](https://github.com/open-feature/go-sdk-contrib/compare/providers/flagd/v0.8.1...providers/flagd/v0.8.2) (2026-12-24)
 
 
+### `resolve` targeting operator
+
+This release adds support for `resolve`, a terminal targeting operator: wherever a rule would return a variant name, it can return `resolve` instead, ending evaluation with that variant plus a custom reason and metadata ([ADR](https://github.com/open-feature/flagd/blob/main/docs/architecture-decisions/targeting-variant-metadata.md)).
+
+Currently every rule-driven result reports `TARGETING_MATCH`, so consumers can't tell which branch of a rule fired, or why. With `resolve`, each branch can say so, e.g. reason `BETA_TESTER` with `details: "internal beta list"`.
+
+> [!IMPORTANT]
+> Upgrade flagd and all in-process providers before using `resolve` in flag configurations. Older versions don't support it, and fail to evaluate flags that use it.
+
+See [flagd/#2090](https://github.com/open-feature/flagd/issues/2090) for the supported versions.
+
 ### 🐛 Bug Fixes
 
 * **flagd:** return from in-process Init when Shutdown cancels it ([#1131](https://github.com/open-feature/go-sdk-contrib/issues/1131)) ([8844c7f](https://github.com/open-feature/go-sdk-contrib/commit/8844c7fe476f776c84d773d8868e440fca1f6ef6))
