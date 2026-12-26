@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.4.0](https://github.com/open-feature/go-sdk-contrib/compare/providers/go-feature-flag/v1.3.0...providers/go-feature-flag/v1.4.0) (2026-12-26)
+
+
+### ✨ New Features
+
+* **go-feature-flag:** Bump in-process evaluation module to v0.8.5 ([#1176](https://github.com/open-feature/go-sdk-contrib/issues/1176)) ([40f3ff6](https://github.com/open-feature/go-sdk-contrib/commit/40f3ff6ec7fe614e9e62b0782551e5f0cf3c8410))
+
 ## [1.3.0](https://github.com/open-feature/go-sdk-contrib/compare/providers/go-feature-flag/v1.2.0...providers/go-feature-flag/v1.3.0) (2026-12-13)
 
 
