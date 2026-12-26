@@ -3,8 +3,6 @@ github.com/fsnotify/fsnotify v1.4.7 h1:IXs+QLmnXW2CcXuY+8Mzv/fWEsPGWxqefPtCP5CnV
 github.com/fsnotify/fsnotify v1.4.7/go.mod h1:jwhsz4b93w/PPRr/qN1Yymfu8t87LnFCMoQvtojpjFo=
 github.com/google/uuid v1.6.0 h1:NIvaJDMOsjHA8n1jAhLSgzrAzy1Hgr+hNrb57e+94F0=
 github.com/google/uuid v1.6.0/go.mod h1:TIyPZe4MgqvfeYDBFedMoGGpEw/LqOeaOT+nhxU+yHo=
-github.com/gregjones/httpcache v0.0.0-20190611155906-901d90724c79 h1:+ngKgrYPPJrOjhax5N+uePQ0Fh1Z7PheYoUI/0nzkPA=
-github.com/gregjones/httpcache v0.0.0-20190611155906-901d90724c79/go.mod h1:FecbI9+v66THATjSRHfNgh1IVFe/9kFxbXtjV0ctIMA=
 github.com/hooklift/assert v0.1.0 h1:UZzFxx5dSb9aBtvMHTtnPuvFnBvcEhHTPb9+0+jpEjs=
 github.com/hooklift/assert v0.1.0/go.mod h1:pfexfvIHnKCdjh6CkkIZv5ic6dQ6aU2jhKghBlXuwwY=
 github.com/josharian/intern v1.0.0 h1:vlS4z54oSdjm0bgjRigI+G1HpF+tI+9rE5LLzOg8HmY=
@@ -29,8 +27,8 @@ github.com/launchdarkly/go-semver v1.0.3 h1:agIy/RN3SqeQDIfKkl+oFslEdeIs7pgsJBs3
 github.com/launchdarkly/go-semver v1.0.3/go.mod h1:xFmMwXba5Mb+3h72Z+VeSs9ahCvKo2QFUTHRNHVqR28=
 github.com/launchdarkly/go-server-sdk-evaluation/v3 v3.2.2 h1:2wG38bHy1jo8xbvyMkM/YjiHkBVuWyIMOIzwrsMMTMA=
 github.com/launchdarkly/go-server-sdk-evaluation/v3 v3.2.2/go.mod h1:keaATR2KmxJmf80vD32/hE6bqJPn/OV7FI41TB+gjkw=
-github.com/launchdarkly/go-server-sdk/v7 v7.23.3 h1:5+68wS9Oufua+PuJ/AzVvfPtMUmwQLOYE2zkpbcQWPs=
-github.com/launchdarkly/go-server-sdk/v7 v7.23.3/go.mod h1:uEfoNS42G60J4xzNsV6PlHycYYh9jjLtXLn+grMZZnY=
+github.com/launchdarkly/go-server-sdk/v7 v7.23.4 h1:9V0riRxRG6O5yTx3KbuTaUtgyfTHbO203/KUexp7koE=
+github.com/launchdarkly/go-server-sdk/v7 v7.23.4/go.mod h1:Aca4euGzcvfrbzxxx/1h7Mt5v+F/T9VubCRl4HCPeRI=
 github.com/launchdarkly/go-test-helpers/v3 v3.1.0 h1:E3bxJMzMoA+cJSF3xxtk2/chr1zshl1ZWa0/oR+8bvg=
 github.com/launchdarkly/go-test-helpers/v3 v3.1.0/go.mod h1:Ake5+hZFS/DmIGKx/cizhn5W9pGA7pplcR7xCxWiLIo=
 github.com/mailru/easyjson v0.7.7 h1:UGYAvKxe3sBsEDzO8ZeWOSlIQfWFlxbzLZe7hwFURr0=
