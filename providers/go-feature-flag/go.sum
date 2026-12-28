@@ -4,8 +4,8 @@ github.com/blang/semver/v4 v4.0.0 h1:1PFHFE6yCCTv8C1TeyNNarDzntLi7wMI5i/pzqYIsAM
 github.com/blang/semver/v4 v4.0.0/go.mod h1:IbckMUScFkM3pff0VJDNKRiT6TG/YpiHIM2yvyW5YoQ=
 github.com/bluele/gcache v0.0.2 h1:WcbfdXICg7G/DGBh1PFfcirkWOQV+v077yF1pSy3DGw=
 github.com/bluele/gcache v0.0.2/go.mod h1:m15KV+ECjptwSPxKhOhQoAFQVtUFjTVkc3H8o0t/fp0=
-github.com/diegoholiveira/jsonlogic/v3 v3.11.3 h1:/dPUfbNtoGg29thJJ9myokLHFpBha/i3+w47BvJhSvg=
-github.com/diegoholiveira/jsonlogic/v3 v3.11.3/go.mod h1:mJcE63oWAS86KovXNXxyiBvJk8bvOaeGG7psnkzn9ms=
+github.com/diegoholiveira/jsonlogic/v3 v3.12.1 h1:Ag0oymvqZHVspjPJRisvXwRqHYuBn32m6s6m558qUrs=
+github.com/diegoholiveira/jsonlogic/v3 v3.12.1/go.mod h1:mJcE63oWAS86KovXNXxyiBvJk8bvOaeGG7psnkzn9ms=
 github.com/go-feature-flag/rules v0.0.0-20261213172105-a3e13064ce93 h1:lVCNM7c69P33z6zRT3pyXwMTOOyR8NtkZ1w/se4RU2Q=
 github.com/go-feature-flag/rules v0.0.0-20261213172105-a3e13064ce93/go.mod h1:GuNyXWXF6lBCeCziZSIDhX/fF2t1rJ0mQT1lacWHhrE=
 github.com/google/go-cmp v0.7.0 h1:wk8382ETsv4JYUZwIsn6YpYiWiBsYLSJiTsyBybVuN8=
@@ -16,8 +16,8 @@ github.com/open-feature/go-sdk-contrib/providers/ofrep v0.1.7 h1:+w02ezTV6VpTkeU
 github.com/open-feature/go-sdk-contrib/providers/ofrep v0.1.7/go.mod h1:9zHXbH1Y/dghye4s/PTqJbjMuM6ucHBpJ5zjjUvRuY0=
 github.com/stretchr/testify v1.12.1 h1:EuwCh5fleGS7H32xRwO3wRGT7DxrDhLAT6FF8MpWDWE=
 github.com/stretchr/testify v1.12.1/go.mod h1:MDEgiDPPsNp5cuIrHPPCyornHKgEVbtFUmoNlxoYthg=
-github.com/thomaspoignant/go-feature-flag/modules/core v0.8.4 h1:hq9bTlv6VY6GITLcJ4S7OI4Znt6Ege4hRtiUORQ3/ik=
-github.com/thomaspoignant/go-feature-flag/modules/core v0.8.4/go.mod h1:yJ/om/uiK/vsQgmtFNfD/FyTAh8PBfgMnLq+ypUNT0s=
+github.com/thomaspoignant/go-feature-flag/modules/core v0.8.5 h1:o7oyJT9mMww7+M7DiE6N1JEVKjopKAc/WyY8QOU3jyQ=
+github.com/thomaspoignant/go-feature-flag/modules/core v0.8.5/go.mod h1:y1Y+cvazjV3O3H81Axu49aoKaFA4PAbxkywmOSDP5l8=
 go.uber.org/goleak v1.3.0 h1:2K3zAYmnTNqV73imy9J1T3WC+gmCePx2hEGkimedGto=
 go.uber.org/goleak v1.3.0/go.mod h1:CoHD4mav9JJNrW/WLlf7HGZPjdw8EucARQHekz1X6bE=
 go.uber.org/mock v0.6.0 h1:hyF9dfmbgIX5EfOdasqLsWD6xqpNZlXblLB/Dbnwv3Y=
