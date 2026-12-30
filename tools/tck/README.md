@@ -343,8 +343,11 @@ fails with the fix rather than running against the wrong flags.
 
 ```console
 make tck                                 # from the repository root
-go test -tags=tck -timeout=20m ./...     # equivalently, from inside a conformance module
+go test -tags=tck -timeout=20m -v ./...  # equivalently, from inside a conformance module
 ```
+
+**Keep the `-v`.** Over a package list such as `./...`, `go test` discards all output of a package that
+passes, so without it a green run shows nothing: no result, no claims, no skips.
 
 `make tck` is `go test -count=1 -timeout=20m -tags=tck ./...` over the conformance modules — the
 modules named `tck` under a component directory. `make e2e` is the same sweep over the other modules

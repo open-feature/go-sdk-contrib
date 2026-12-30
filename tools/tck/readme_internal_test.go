@@ -7,6 +7,7 @@ import (
 	"go/token"
 	"os"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -215,4 +216,22 @@ func uptoClosing(rest string) string {
 		}
 	}
 	return rest
+}
+
+// Without -v, go test over a package list discards the output of a package that
+// passes, claims and skips included.
+func TestTheReadmeCommandsShowTheOutputOfAGreenRun(t *testing.T) {
+	readme, err := os.ReadFile("README.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	commands := regexp.MustCompile(`(?m)^go test [^\n#]*-tags=tck[^\n#]*`).FindAllString(string(readme), -1)
+	if len(commands) == 0 {
+		t.Fatal("found no go test command in the README; this test can no longer read it")
+	}
+	for _, command := range commands {
+		if !slices.Contains(strings.Fields(command), "-v") {
+			t.Errorf("README.md shows %q, which hides a green run's result without -v", command)
+		}
+	}
 }
