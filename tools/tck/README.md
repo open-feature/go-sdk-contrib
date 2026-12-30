@@ -263,7 +263,8 @@ tck.WithKnownDeviations(
 
 A deviation explains a capability you do not claim, or a basic scenario that fails, which it names in
 `Scenario`. It is shown in the output and **never changes a result**: a run with a failing basic
-scenario still fails, and naming a claimed capability is a configuration error. **What a deviation is
+scenario still fails, and naming a claimed capability is a configuration error, as is an issue that
+is not an absolute URI. **What a deviation is
 for, and why a failed scenario is not yet one, are [Appendix F's "Known deviations"][appendix-f-deviations]**
 — read it before writing one. The short version, because it is where adopters go wrong: an entry
 asserts the provider fails to do something it is *required* to do, so find the requirement first.
@@ -293,8 +294,8 @@ serve.
 
 A control also states how it drives the backend, by implementing `tck.BackendTyper`:
 `tck.BackendTypeHTTP` for the normative HTTP control API, `tck.BackendTypeInProcess` for the narrow
-allowance below. Both controls shipped here answer already. A control of your own that says nothing
-is taken to be `tck.BackendTypeCustom`, so only an author who drives the backend one of those two
+allowance below. Both controls shipped here answer already. A control of your own that says nothing,
+or anything else, is taken to be `tck.BackendTypeCustom`, so only an author who drives the backend one of those two
 ways writes anything:
 
 ```go

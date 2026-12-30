@@ -3,6 +3,7 @@ package tck
 import (
 	"errors"
 	"fmt"
+	"net/url"
 	"strings"
 )
 
@@ -36,8 +37,8 @@ type KnownDeviation struct {
 	// fail. Required when Capability is empty, and only then.
 	Scenario string `json:"scenario,omitempty"`
 
-	// Issue is a URI where the gap is tracked, empty when it is not tracked
-	// anywhere yet. Optional.
+	// Issue is where the gap is tracked, as an absolute URI such as the address
+	// of an issue, and empty when it is not tracked anywhere yet. Optional.
 	//
 	// Use TrackedDeviation and UntrackedDeviation rather than setting this
 	// directly, so that which of the two a deviation is stays a decision
@@ -96,6 +97,12 @@ func validateDeviations(deviations []KnownDeviation, claimed capabilitySet) erro
 				"tck.WithKnownDeviations deviation %d has no Summary: a deviation exists to say what the gap is, and "+
 					"one that does not say it leaves a consumer no better off than the bare skip it "+
 					"accompanies", i))
+		}
+
+		if d.Issue != "" && !isAbsoluteURI(d.Issue) {
+			problems = append(problems, fmt.Errorf(
+				"tck.WithKnownDeviations deviation %d has the Issue %q, which is no absolute URI: give the "+
+					"issue's whole address, or leave it empty", i, d.Issue))
 		}
 
 		if d.Capability != "" && d.Scenario != "" {
@@ -157,4 +164,11 @@ func validateDeviations(deviations []KnownDeviation, claimed capabilitySet) erro
 	}
 
 	return errors.Join(problems...)
+}
+
+// isAbsoluteURI reports whether value can go into a report's issue field.
+func isAbsoluteURI(value string) bool {
+	parsed, err := url.Parse(value)
+	// url.Parse lets a space through, which no URI holds.
+	return err == nil && parsed.IsAbs() && !strings.ContainsFunc(value, func(r rune) bool { return r <= ' ' })
 }

@@ -114,7 +114,12 @@ type BackendTyper interface {
 // BackendTypeCustom for a control that does not say.
 func backendTypeOf(control BackendControl) BackendType {
 	if typed, ok := any(control).(BackendTyper); ok {
-		return typed.BackendType()
+		// Only the two named paths say something about the result. Anything else
+		// a control states is its own, which is what custom means.
+		switch stated := typed.BackendType(); stated {
+		case BackendTypeHTTP, BackendTypeInProcess:
+			return stated
+		}
 	}
 	return BackendTypeCustom
 }

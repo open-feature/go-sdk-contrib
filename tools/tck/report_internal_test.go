@@ -384,10 +384,44 @@ func TestTheReportCarriesTheControlsBackendType(t *testing.T) {
 		{typedControl{backendType: BackendTypeHTTP}, BackendTypeHTTP},
 		{typedControl{backendType: BackendTypeInProcess}, BackendTypeInProcess},
 		{untypedControl{}, BackendTypeCustom},
+		// What a control states is not passed on unless the schema knows it.
+		{typedControl{backendType: "grpc"}, BackendTypeCustom},
+		{typedControl{}, BackendTypeCustom},
 	} {
 		r := &runner{cfg: config{Name: "report", Control: tc.control}}
 		if got := r.buildReport("", "", &phase{}, nil).Backend.BackendType; got != tc.want {
 			t.Errorf("%s control: report says %q, want %q", tc.control.Description(), got, tc.want)
 		}
+	}
+}
+
+// The schema wants a URI for a deviation's issue, so anything else is refused
+// before the run rather than written into a report that does not validate.
+func TestADeviationsIssueIsAnAbsoluteURI(t *testing.T) {
+	for issue, accepted := range map[string]bool{
+		"": true,
+		"https://github.com/open-feature/flagd/issues/1996": true,
+		"urn:issue:1996":          true,
+		"open-feature/flagd#1996": false,
+		"#1996":                   false,
+		"github.com/open-feature/flagd/issues/1996":   false,
+		"https://example.com/an issue":                false,
+		"https://example.com/%zz":                     false,
+		"https://github.com/open-feature/flagd/1996 ": false,
+	} {
+		deviations := []KnownDeviation{TrackedDeviation(NumericCoercion, issue, "narrows 0.5 to 0")}
+		err := validateDeviations(deviations, capabilitySet{})
+		if (err == nil) != accepted {
+			t.Errorf("issue %q: %v, want accepted: %v", issue, err, accepted)
+		}
+		if err != nil {
+			continue
+		}
+		r := &runner{cfg: config{Name: "report", Control: stubControl{}, KnownDeviations: deviations}}
+		data, err := json.Marshal(r.buildReport("report.ndjson", "sha256:"+strings.Repeat("0", 64), &phase{passed: true}, nil))
+		if err != nil {
+			t.Fatal(err)
+		}
+		validateReport(t, data)
 	}
 }
