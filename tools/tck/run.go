@@ -198,8 +198,15 @@ func (r *runner) runOwnTests(t *testing.T, p *phase) {
 		return
 	}
 
+	if len(expected) == 0 {
+		t.Errorf("tck [%s]: the extension feature files hold no scenario, so there is nothing to "+
+			"pass: check for a file without scenarios or an Examples table without rows", r.cfg.Name)
+		return
+	}
+
 	r.runFeatures(t, features, r.cfg.ExtensionSteps)
 	r.checkExtensionCoverage(t, p, expected)
+	r.checkSomethingRan(t, p)
 }
 
 // runner holds everything that outlives a single scenario.
