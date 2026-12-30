@@ -106,6 +106,9 @@ type scenarioState struct {
 	// "no exception should have been thrown" inspects all of them.
 	lifecycle []lifecycleCall
 
+	// release is what teardown calls to free what a step left running.
+	release []context.CancelFunc
+
 	recorders map[openfeature.EventType]*eventRecorder
 
 	// clock stamps the events of every recorder from one counter, which is what
@@ -191,6 +194,9 @@ func (s *scenarioState) recorder(eventType openfeature.EventType) (*eventRecorde
 // replacement is then a second call, and for one that was shut down and
 // initialised again.
 func (s *scenarioState) teardown() {
+	for _, release := range s.release {
+		release()
+	}
 	if s.client == nil {
 		return
 	}

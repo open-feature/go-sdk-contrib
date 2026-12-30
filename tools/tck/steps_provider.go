@@ -62,12 +62,14 @@ func aStableProvider(ctx context.Context) (context.Context, error) {
 }
 
 // anUnavailableProvider registers a provider pointed at a backend that does not
-// exist.
+// exist, without waiting for it.
 //
-// Neither a failed registration nor a returned error is a failure here: the
-// scenario asserts the provider settling into an observable error state, through
-// the event and the client state. A panic is fatal, because a provider that
-// panics out of registration takes the application with it.
+// The scenario asserts the provider settling into an observable error state,
+// within a bound the feature file states. That bound measures the provider only
+// if the clock starts while it is still initialising, so nothing here waits: an
+// error from Init is what the scenario is about and arrives as an event. A panic
+// is fatal, because a provider that panics out of registration takes the
+// application with it.
 func anUnavailableProvider(ctx context.Context) (context.Context, error) {
 	state, err := stateFrom(ctx)
 	if err != nil {
@@ -90,13 +92,19 @@ func anUnavailableProvider(ctx context.Context) (context.Context, error) {
 		return ctx, errors.New("the factory from tck.WithUnavailableProvider returned a nil provider")
 	}
 
-	// The registration error is deliberately discarded: whether registration
-	// returned one is an SDK detail rather than part of the provider contract.
-	panicValue, _ := registerProvider(ctx, state.cfg.domain(), provider, state.cfg.readyTimeout())
+	// The context bounds Init, which goes on after this step returns, so it is
+	// released when the scenario ends rather than here.
+	initCtx, cancel := context.WithTimeout(ctx, state.cfg.readyTimeout())
+	state.release = append(state.release, cancel)
+
+	panicValue, regErr := startProvider(initCtx, state.cfg.domain(), provider)
 	if panicValue != nil {
 		return ctx, fmt.Errorf(
 			"the provider panicked while being registered against an unreachable backend: %v. "+
 				"Failing to connect must be reported as an error state, never as a panic", panicValue)
+	}
+	if regErr != nil {
+		return ctx, fmt.Errorf("the provider could not be registered: %w", regErr)
 	}
 
 	state.provider = provider
@@ -303,6 +311,22 @@ func callStateHandler(operation string, timeout time.Duration, fn func() error) 
 				"host application; if the provider is merely slow, raise tck.WithReadyTimeout",
 			operation, timeout, operation)
 	}
+}
+
+// startProvider hands a provider to the OpenFeature API without waiting for its
+// initialisation, converting a panic as registerProvider does.
+func startProvider(
+	ctx context.Context,
+	domain string,
+	provider openfeature.FeatureProvider,
+) (panicValue any, regErr error) {
+	defer func() {
+		if v := recover(); v != nil {
+			panicValue = v
+		}
+	}()
+
+	return nil, openfeature.SetNamedProviderWithContext(ctx, domain, provider)
 }
 
 // registerProvider hands a provider to the OpenFeature API and waits for

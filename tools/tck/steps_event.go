@@ -244,11 +244,12 @@ func theConnectionIsRestored(ctx context.Context) error {
 	return nil
 }
 
-// theClientShouldBeInState asserts the provider status the client reports.
+// theClientShouldBeInState asserts the provider status the client reports,
+// waiting up to the ready timeout for it.
 //
-// It is checked after the corresponding event has been consumed, and the SDK
-// writes provider status before running handlers, so no polling is needed here:
-// if the event arrived, the status is already current.
+// An event having been consumed does not mean the status has settled. A provider
+// may emit a ready event of its own besides the SDK's, and the second record of
+// the two can satisfy an await while the provider has since gone stale.
 func theClientShouldBeInState(ctx context.Context, name string) error {
 	state, err := stateFrom(ctx)
 	if err != nil {
@@ -264,8 +265,27 @@ func theClientShouldBeInState(ctx context.Context, name string) error {
 		return fmt.Errorf("unknown provider state %q", name)
 	}
 
-	if actual := client.State(); actual != expected {
-		return fmt.Errorf("client reports state %q, expected %q", actual, expected)
+	timeout := state.cfg.readyTimeout()
+	deadline := time.NewTimer(timeout)
+	defer deadline.Stop()
+	poll := time.NewTicker(statePollInterval)
+	defer poll.Stop()
+
+	for {
+		actual := client.State()
+		if actual == expected {
+			return nil
+		}
+		select {
+		case <-poll.C:
+		case <-deadline.C:
+			return fmt.Errorf("client still reports state %q after %s, expected %q",
+				actual, timeout, expected)
+		case <-ctx.Done():
+			return fmt.Errorf("cancelled while waiting for client state %q: %w", expected, ctx.Err())
+		}
 	}
-	return nil
 }
+
+// statePollInterval is how often theClientShouldBeInState looks again.
+const statePollInterval = 10 * time.Millisecond
