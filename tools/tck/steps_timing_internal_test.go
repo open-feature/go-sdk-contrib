@@ -29,6 +29,10 @@ type emittingProvider struct {
 	events chan openfeature.Event
 }
 
+func (p *emittingProvider) Metadata() openfeature.Metadata {
+	return openfeature.Metadata{Name: "emitting"}
+}
+
 func (p *emittingProvider) EventChannel() <-chan openfeature.Event { return p.events }
 
 func (p *emittingProvider) emit(eventType openfeature.EventType) {
@@ -43,9 +47,8 @@ func stepContext(t *testing.T, opts ...Option) context.Context {
 	cfg := newConfig(append([]Option{WithName(t.Name())}, opts...))
 	state := newScenarioState(cfg)
 	t.Cleanup(func() {
-		state.teardown()
-		if err := openfeature.SetNamedProvider(cfg.domain(), openfeature.NoopProvider{}); err != nil {
-			t.Errorf("releasing the provider: %v", err)
+		if err := state.teardown(); err != nil {
+			t.Error(err)
 		}
 	})
 	return withState(context.Background(), state)
@@ -122,5 +125,29 @@ func TestAClientStateThatNeverComesFails(t *testing.T) {
 	}
 	if err := theClientShouldBeInState(ctx, "fatal"); err == nil {
 		t.Fatal("a ready provider satisfied a fatal state")
+	}
+}
+
+// Appendix F: the provider is replaced at the end of its scenario, so that it is
+// shut down before the next scenario resets the backend under it.
+func TestTheProviderIsReplacedAtTheEndOfItsScenario(t *testing.T) {
+	cfg := newConfig([]Option{
+		WithName(t.Name()),
+		WithProvider(func(context.Context) (openfeature.FeatureProvider, error) {
+			return &emittingProvider{events: make(chan openfeature.Event)}, nil
+		}),
+	})
+	ctx, err := aStableProvider(withState(context.Background(), newScenarioState(cfg)))
+	if err != nil {
+		t.Fatalf("registering: %v", err)
+	}
+
+	r := &runner{cfg: *cfg, t: t}
+	if _, err := r.afterScenario(ctx, scenarioWithTags("any"), nil); err != nil {
+		t.Fatal(err)
+	}
+
+	if name := openfeature.NamedProviderMetadata(cfg.domain()).Name; name != (openfeature.NoopProvider{}).Metadata().Name {
+		t.Errorf("after its scenario the domain still holds %q, want the no-op provider", name)
 	}
 }

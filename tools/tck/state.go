@@ -186,24 +186,35 @@ func (s *scenarioState) recorder(eventType openfeature.EventType) (*eventRecorde
 	return r, nil
 }
 
-// teardown detaches every handler this scenario registered.
+// teardown detaches every handler this scenario registered, replaces the
+// provider under test with the no-op one, and frees what a step left running.
 //
-// The provider itself is left registered: the next scenario replaces it, which
-// is what makes the SDK shut this one down. See config.domain. That holds for a
-// provider a lifecycle step already shut down directly, whose Shutdown on
-// replacement is then a second call, and for one that was shut down and
-// initialised again.
-func (s *scenarioState) teardown() {
+// Replacing the provider is what makes the SDK shut it down, before the next
+// scenario resets the backend under it. It is done whether or not registration
+// succeeded, since a provider that failed to become ready is registered too. For
+// a provider a lifecycle step already shut down, this Shutdown is a second call.
+func (s *scenarioState) teardown() error {
+	if s.client != nil {
+		for _, r := range s.recorders {
+			r.detach(s.client)
+		}
+		s.recorders = map[openfeature.EventType]*eventRecorder{}
+	}
+
+	err := releaseProvider(s.cfg.domain())
+
 	for _, release := range s.release {
 		release()
 	}
-	if s.client == nil {
-		return
+	return err
+}
+
+// releaseProvider replaces whatever the domain holds with the no-op provider.
+func releaseProvider(domain string) error {
+	if err := openfeature.SetNamedProvider(domain, openfeature.NoopProvider{}); err != nil {
+		return fmt.Errorf("could not release the provider under test: %w", err)
 	}
-	for _, r := range s.recorders {
-		r.detach(s.client)
-	}
-	s.recorders = map[openfeature.EventType]*eventRecorder{}
+	return nil
 }
 
 // eventClock numbers the events of every recorder in one scenario from a single

@@ -251,11 +251,13 @@ func (r *runner) beforeScenario(ctx context.Context, sc *godog.Scenario) (contex
 	return ctx, nil
 }
 
-// afterScenario detaches the scenario's event handlers. A skipped scenario has
-// no state, which is not an error.
+// afterScenario tears the scenario down. A skipped scenario has no state, which
+// is not an error.
 func (r *runner) afterScenario(ctx context.Context, _ *godog.Scenario, err error) (context.Context, error) {
 	if state, stateErr := stateFrom(ctx); stateErr == nil {
-		state.teardown()
+		if releaseErr := state.teardown(); releaseErr != nil {
+			return ctx, releaseErr
+		}
 	}
 	return ctx, err
 }
@@ -464,14 +466,10 @@ func (r *runner) reportSkips() {
 	r.t.Log(strings.Join(report, "\n"))
 }
 
-// shutdown releases the last provider the suite registered.
-//
-// Registering a provider in a domain shuts down the one it replaces, so every
-// scenario but the last cleans up after itself. Replacing the last one with the
-// no-op provider closes that gap, which matters for a provider holding a
-// network connection or a background goroutine.
+// shutdown releases a provider still registered when the suite ends. Each
+// scenario releases its own, so this covers one whose teardown never ran.
 func (r *runner) shutdown() {
-	if err := openfeature.SetNamedProvider(r.cfg.domain(), openfeature.NoopProvider{}); err != nil {
-		r.t.Logf("tck [%s]: could not release the provider under test: %v", r.cfg.Name, err)
+	if err := releaseProvider(r.cfg.domain()); err != nil {
+		r.t.Logf("tck [%s]: %v", r.cfg.Name, err)
 	}
 }

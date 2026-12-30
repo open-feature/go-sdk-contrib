@@ -126,7 +126,7 @@ func WithName(name string) Option {
 // Return a configured but uninitialised provider. The TCK owns the lifecycle
 // from there: it registers each provider with the OpenFeature API under a
 // suite-scoped domain, waits for it to become ready, and replaces it at the end
-// of the suite so it is shut down. Do not call openfeature.SetProvider or
+// of its scenario so it is shut down. Do not call openfeature.SetProvider or
 // initialise the provider yourself.
 //
 // Required, unless the suite owns the stack — see WithProviderFromEndpoint,
