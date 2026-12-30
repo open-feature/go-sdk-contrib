@@ -184,6 +184,7 @@ func helperReport(t *testing.T, dir, output string) (Report, string) {
 	if err != nil {
 		t.Fatalf("no report: %v\n%s", err, output)
 	}
+	validateReport(t, data)
 	var report Report
 	if err := json.Unmarshal(data, &report); err != nil {
 		t.Fatalf("the report is not JSON: %v", err)

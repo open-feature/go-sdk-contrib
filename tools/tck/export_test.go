@@ -8,3 +8,5 @@ type PlainMemoryControl = plainMemoryControl
 var InMemoryCapabilities = inMemoryCapabilities
 
 var InMemoryBackend = inMemoryBackend
+
+var ValidateReport = validateReport

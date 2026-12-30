@@ -802,6 +802,8 @@ func readReport(t *testing.T, path string) tck.Report {
 		t.Fatalf("no conformance report at %s: %v", path, err)
 	}
 
+	tck.ValidateReport(t, data)
+
 	var report tck.Report
 	if err := json.Unmarshal(data, &report); err != nil {
 		t.Fatalf("report at %s is not valid JSON: %v", path, err)
