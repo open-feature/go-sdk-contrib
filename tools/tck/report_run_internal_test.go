@@ -285,3 +285,72 @@ func TestTheReportLeavesOutdatedDeviationsOut(t *testing.T) {
 		t.Errorf("a deviation whose scenario passes is in the report:\n%s", data)
 	}
 }
+
+// "a/b" and "a-b" both write a-b.json.
+func TestHelperTwoTestsOneFileSuite(t *testing.T) {
+	onlyAsHelper(t)
+	t.Run("first", func(t *testing.T) { inMemorySuite(t, WithName("a/b")) })
+	t.Run("second", func(t *testing.T) { inMemorySuite(t, WithName("a-b")) })
+}
+
+func TestHelperOneTestOneFileTwiceSuite(t *testing.T) {
+	onlyAsHelper(t)
+	inMemorySuite(t)
+	inMemorySuite(t)
+}
+
+func TestTwoSuitesDoNotShareAReportFile(t *testing.T) {
+	for _, tc := range []struct{ helper, file string }{
+		{"TestHelperTwoTestsOneFileSuite", "a-b"},
+		{"TestHelperOneTestOneFileTwiceSuite", "helper"},
+	} {
+		t.Run(tc.helper, func(t *testing.T) {
+			output, dir, failed := reportedRun(t, tc.helper)
+			if !failed || !strings.Contains(output, "no result: another suite of this test binary writes") {
+				t.Errorf("the second suite was not refused:\n%s", output)
+			}
+			// The first one's report stays: the second neither removes nor replaces it.
+			if _, err := os.Stat(filepath.Join(dir, tc.file+".json")); err != nil {
+				t.Errorf("the first suite's report: %v\n%s", err, output)
+			}
+		})
+	}
+}
+
+// A rerun of the same test is the same suite, not a second one.
+func TestARepeatedRunMayWriteItsReportAgain(t *testing.T) {
+	output, dir, failed := reportedRun(t, "TestHelperStepsOnlySuite", "-test.count=2")
+	if failed {
+		t.Fatalf("the second run of one test was refused:\n%s", output)
+	}
+	helperReport(t, dir, output)
+}
+
+// Makes the envelope's place a directory with something in it while the run is
+// going, so that the results can be written and the envelope cannot.
+func TestHelperUnwritableEnvelopeSuite(t *testing.T) {
+	onlyAsHelper(t)
+	inMemorySuite(t,
+		vendorFeature("\n  Scenario: blocks\n    Given the envelope cannot be written\n"),
+		WithSteps(func(ctx *godog.ScenarioContext) {
+			ctx.Step(`^the envelope cannot be written$`, func() error {
+				return os.MkdirAll(filepath.Join(os.Getenv(ReportDirEnv), "helper.json", "in-the-way"), 0o700)
+			})
+		}))
+}
+
+func TestAReportIsWrittenWholeOrNotAtAll(t *testing.T) {
+	output, dir, failed := reportedRun(t, "TestHelperUnwritableEnvelopeSuite")
+	if !failed || !strings.Contains(output, "could not write the conformance report") {
+		t.Errorf("the run did not say its report could not be written:\n%s", output)
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range entries {
+		if entry.Name() != "helper.json" {
+			t.Errorf("%s was left behind", entry.Name())
+		}
+	}
+}

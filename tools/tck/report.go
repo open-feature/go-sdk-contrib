@@ -5,10 +5,13 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"testing"
 )
 
 // ReportDirEnv names the directory a conformance report is written to.
@@ -243,8 +246,8 @@ const (
 // writeReport emits the report if ReportDirEnv is set.
 //
 // One run writes two files: the results payload as Cucumber Messages ndjson,
-// and the envelope naming and digesting it. The payload is written first so the
-// digest in the envelope is over bytes that exist.
+// and the envelope naming and digesting it. Everything is checked and encoded
+// before anything is written; see publishReport for how.
 //
 // A failure to write is reported as a test failure rather than logged and
 // ignored. CI that asked for a report and silently did not get one is how a
@@ -283,20 +286,8 @@ func (r *runner) writeReport(conformance, own *phase) {
 		return
 	}
 
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		r.t.Errorf("tck [%s]: could not create the report directory %s: %v", r.cfg.Name, dir, err)
-		return
-	}
-
 	base := reportBaseName(r.cfg.Name)
 	location := base + ".ndjson"
-
-	resultsPath := filepath.Join(dir, location)
-	if err := os.WriteFile(resultsPath, results, 0o644); err != nil {
-		r.t.Errorf("tck [%s]: could not write the results payload to %s: %v",
-			r.cfg.Name, resultsPath, err)
-		return
-	}
 
 	sum := sha256.Sum256(results)
 	report := r.buildReport(location, "sha256:"+hex.EncodeToString(sum[:]), conformance, own)
@@ -314,15 +305,100 @@ func (r *runner) writeReport(conformance, own *phase) {
 	}
 	data = append(data, '\n')
 
-	path := filepath.Join(dir, base+".json")
-	if err := os.WriteFile(path, data, 0o644); err != nil {
-		r.t.Errorf("tck [%s]: could not write the conformance report to %s: %v",
-			r.cfg.Name, path, err)
+	if err := publishReport(dir, base, results, data); err != nil {
+		r.t.Errorf("tck [%s]: could not write the conformance report to %s: %v", r.cfg.Name, dir, err)
 		return
 	}
 
 	r.t.Logf("tck [%s]: conformance report written to %s, results to %s",
-		r.cfg.Name, path, resultsPath)
+		r.cfg.Name, filepath.Join(dir, base+".json"), filepath.Join(dir, location))
+}
+
+// publishReport writes the two files whole or not at all. Both are written under
+// temporary names and then renamed, the envelope last, since it is what says
+// there is a report. On an error neither is left.
+func publishReport(dir, base string, results, envelope []byte) (err error) {
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	files := []struct {
+		name string
+		data []byte
+	}{{base + ".ndjson", results}, {base + ".json", envelope}}
+
+	temporary := make([]string, 0, len(files))
+	defer func() {
+		if err == nil {
+			return
+		}
+		// Best effort: the error being returned is the one to act on.
+		for _, path := range temporary {
+			_ = os.Remove(path)
+		}
+		for _, file := range files {
+			_ = os.Remove(filepath.Join(dir, file.name))
+		}
+	}()
+
+	for _, file := range files {
+		temp, err := os.CreateTemp(dir, file.name+".*.tmp")
+		if err != nil {
+			return err
+		}
+		temporary = append(temporary, temp.Name())
+		_, err = temp.Write(file.data)
+		// CreateTemp makes a file only its owner can read.
+		if err := errors.Join(err, temp.Chmod(0o644), temp.Close()); err != nil {
+			return err
+		}
+	}
+	for i, file := range files {
+		if err := os.Rename(temporary[i], filepath.Join(dir, file.name)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// reportClaims is which test of this binary writes each pair of report files.
+var reportClaims = struct {
+	sync.Mutex
+	byStem map[string]reportClaim
+}{byStem: map[string]reportClaim{}}
+
+type reportClaim struct {
+	test    string
+	running bool
+}
+
+// claimReport refuses a suite whose report files another suite of this test
+// binary writes: two names can make one file name, and one run would replace or
+// remove the other's report. The same test running again, as under -count, is
+// the same suite. Separate test binaries cannot see each other.
+func claimReport(t *testing.T, name string) error {
+	dir := strings.TrimSpace(os.Getenv(ReportDirEnv))
+	if dir == "" || name == "" {
+		return nil
+	}
+	stem, err := filepath.Abs(filepath.Join(dir, reportBaseName(name)))
+	if err != nil {
+		return err
+	}
+
+	reportClaims.Lock()
+	defer reportClaims.Unlock()
+
+	if claim, taken := reportClaims.byStem[stem]; taken && (claim.running || claim.test != t.Name()) {
+		return fmt.Errorf("another suite of this test binary writes %s.json, in %s: give the suites "+
+			"names that differ in more than punctuation", reportBaseName(name), claim.test)
+	}
+	reportClaims.byStem[stem] = reportClaim{test: t.Name(), running: true}
+	t.Cleanup(func() {
+		reportClaims.Lock()
+		defer reportClaims.Unlock()
+		reportClaims.byStem[stem] = reportClaim{test: t.Name()}
+	})
+	return nil
 }
 
 // reportBaseName turns a suite name into the stem both report files share.

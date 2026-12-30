@@ -558,7 +558,14 @@ outdated one is left out.
 `TCK_REPORT_DIR` is an environment variable rather than an option so that emitting a report is a
 property of the run and not of the code: CI sets it, a developer does not, and no adopter edits a
 line to publish one. Unset means no report, which is not an error. It selects an **output** and is
-not a run gate. Several suites in one test binary each write their own pair of files.
+not a run gate.
+
+Several suites write their own pair of files each, named after `tck.WithName` with anything but
+letters, digits, `.`, `-` and `_` made a hyphen. The names have to stay different: within one test
+binary a second suite for the same file is refused, but the test binaries of different modules
+writing into one directory cannot see each other, so give their suites different names. The two
+files are written under temporary names and renamed, the envelope last, so a `<name>.json` that is
+there is complete.
 
 Two adjacent fields mean different things. `provider.configuration` is the provider's own mode —
 which of several materially different configurations was tested — and comes from `tck.WithName`.

@@ -65,7 +65,11 @@ func Run(t *testing.T, opts ...Option) {
 		noResult(t, cfg.Name, fmt.Sprintf(format, args...))
 	}
 
-	// Before anything that can end the run without a report.
+	// Both before anything that can end the run without a report. The claim is
+	// first, so that a refused suite removes nothing.
+	if err := claimReport(t, cfg.Name); err != nil {
+		none("%v", err)
+	}
 	if err := removeReport(cfg.Name); err != nil {
 		none("an earlier conformance report could not be removed: %v", err)
 	}
