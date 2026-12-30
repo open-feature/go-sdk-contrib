@@ -1204,3 +1204,73 @@ func TestOfflinePollMsOptionOverridesEnv(t *testing.T) {
 		t.Errorf("expected option to override env for OfflinePollMs, expected %d, got %d", 1111, config.OfflinePollMs)
 	}
 }
+
+func TestProviderStatusStaleAndFatalTransitions(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	customChan := make(chan of.Event)
+
+	provider, err := NewProvider()
+	if err != nil {
+		t.Fatal("error creating provider", err)
+	}
+
+	svcMock := mock.NewMockIService(ctrl)
+	provider.service = svcMock
+	svcMock.EXPECT().EventChannel().Return(customChan).AnyTimes()
+	svcMock.EXPECT().Shutdown().Times(1)
+	defer provider.Shutdown()
+
+	done := make(chan struct{})
+	svcMock.EXPECT().Init().DoAndReturn(func() error {
+		go func() {
+			defer close(done)
+			customChan <- of.Event{
+				ProviderName: "flagd",
+				EventType:    of.ProviderReady,
+			}
+			customChan <- of.Event{
+				ProviderName: "flagd",
+				EventType:    of.ProviderStale,
+			}
+			customChan <- of.Event{
+				ProviderName: "flagd",
+				EventType:    of.ProviderError,
+				ProviderEventDetails: of.ProviderEventDetails{
+					ErrorCode: of.ProviderFatalCode,
+					Message:   "fatal error",
+				},
+			}
+		}()
+		return nil
+	}).Times(1)
+
+	if err := provider.Init(of.EvaluationContext{}); err != nil {
+		t.Fatal("error initializing provider", err)
+	}
+
+	waitForStatus := func(want of.State) {
+		t.Helper()
+		deadline := time.Now().Add(time.Second)
+		for time.Now().Before(deadline) {
+			if provider.Status() == want {
+				return
+			}
+			time.Sleep(time.Millisecond)
+		}
+		t.Fatalf("expected status %v, got %v", want, provider.Status())
+	}
+
+	event := <-provider.EventChannel()
+	if event.EventType != of.ProviderStale {
+		t.Fatalf("expected event %v, got %v", of.ProviderStale, event.EventType)
+	}
+	waitForStatus(of.StaleState)
+
+	event = <-provider.EventChannel()
+	if event.EventType != of.ProviderError {
+		t.Fatalf("expected event %v, got %v", of.ProviderError, event.EventType)
+	}
+	waitForStatus(of.FatalState)
+
+	<-done
+}
