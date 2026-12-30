@@ -95,9 +95,9 @@ is needed, depends on whether the provider has a backend.
 | `tck.WithExcludeTags(tags...)` | no | none | skip the extension scenarios carrying any of these tags |
 
 `tck.BackendEndpoint` is what the factory receives: `Host()` and `Port(internal)`, plus
-`ServiceHost`/`ServicePort` for a named service. `Port` panics on a container port that was never
-declared, naming the missing option, rather than handing the provider a `0` that surfaces later as
-what looks like a provider defect.
+`ServiceHost`/`ServicePort` for a named service. `Port` returns an error for a container port that
+was never declared, naming the missing option, rather than handing the provider a `0` that surfaces
+later as what looks like a provider defect.
 
 `tck.WithEventTimeout` is the knob that most often needs changing: a streaming provider sees a
 configuration change in milliseconds, one polling every 30 seconds may need most of a poll interval,
@@ -240,13 +240,14 @@ configuration, which defaults to
 `tck.DefaultBackendConfiguration`, the one name Appendix F requires every backend under test to
 serve.
 
-A control must also state which path it took — `tck.ControlAPIHTTP` for the normative HTTP control
-API, `tck.ControlAPIInProcess` for the narrow allowance below. Appendix F requires the control to
-say so rather than the harness to infer it, there is no default, and both controls shipped here
-answer already, so only an author writing a control of their own writes anything:
+A control also states how it drives the backend, by implementing `tck.BackendTyper`:
+`tck.BackendTypeHTTP` for the normative HTTP control API, `tck.BackendTypeInProcess` for the narrow
+allowance below. Both controls shipped here answer already. A control of your own that says nothing
+is taken to be `tck.BackendTypeCustom`, so only an author who drives the backend one of those two
+ways writes anything:
 
 ```go
-func (c *myControl) ControlAPI() tck.ControlAPI { return tck.ControlAPIHTTP }
+func (c *myControl) BackendType() tck.BackendType { return tck.BackendTypeHTTP }
 ```
 
 ### Providers with no backend
@@ -454,7 +455,7 @@ provider suite, these point at the TCK rather than at a provider.
 | Suite | Subject | Why |
 | --- | --- | --- |
 | `TestInMemoryProvider` | `memprovider.InMemoryProvider` | reference adoption for a backend-less provider |
-| `TestControllableProvider` | `tck.ControllableProvider` | the only one exercising the configuration-change path, and the only one implementing `openfeature.StateHandler` |
+| `TestControllableProvider` | the provider of `tck.InProcessControl` | the only one exercising the configuration-change path, and the only one implementing `openfeature.StateHandler` |
 | `TestMultiProvider` | `multi.Provider` wrapping **one** child | delegation must be transparent, and one child makes any difference from the suite above attributable to the multi-provider alone |
 
 What they leave undeclared follows from `memprovider` rather than from the suite. Only
