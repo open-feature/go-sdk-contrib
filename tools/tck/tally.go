@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -86,7 +87,7 @@ func (r *runner) recordResult(trace *stepTrace) godog.AfterScenarioHook {
 
 		fails := err != nil && !errors.Is(err, godog.ErrSkip)
 		trace.reported = trace.reported || fails
-		trace.failed = trace.failed || fails
+		trace.failed = trace.failed || fails || reportedOnT(ctx)
 
 		result := scenarioResult{uri: sc.Uri, name: sc.Name}
 		switch {
@@ -113,6 +114,21 @@ func (r *runner) recordResult(trace *stepTrace) godog.AfterScenarioHook {
 	}
 }
 
+// reportedOnT reports whether something has failed the scenario on godog.T.
+//
+// godog reads that only right after a step, so a hook reporting at a scenario's
+// last step is otherwise dropped, and godog.TestingT offers no way to ask. It is
+// read from the field godog keeps it in; TestAHookThatReportsOnGodogT fails if
+// godog renames it.
+func reportedOnT(ctx context.Context) bool {
+	t := reflect.ValueOf(godog.T(ctx))
+	if t.Kind() != reflect.Pointer || t.IsNil() {
+		return false
+	}
+	failed := t.Elem().FieldByName("failed")
+	return failed.Kind() == reflect.Bool && failed.Bool()
+}
+
 // checkHiddenFailures fails the phase for every scenario that failed without
 // godog counting it.
 func (r *runner) checkHiddenFailures(t *testing.T) {
@@ -122,7 +138,8 @@ func (r *runner) checkHiddenFailures(t *testing.T) {
 	for _, result := range r.current().results {
 		if result.hidden {
 			t.Errorf("tck [%s]: %q failed, although godog counts it as passed or skipped: a step "+
-				"or hook answered the failure with godog.ErrSkip. A failure stays a failure",
+				"or hook answered the failure with godog.ErrSkip, or reported it on godog.T where godog no "+
+				"longer looks. A failure stays a failure",
 				r.cfg.Name, result.name)
 		}
 	}

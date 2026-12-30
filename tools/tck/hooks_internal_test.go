@@ -106,3 +106,53 @@ func TestAnAfterHookStillSeesTheProvider(t *testing.T) {
 		t.Fatalf("the adopter's hook found the provider gone:\n%s", output)
 	}
 }
+
+// reportingSuite has one extension scenario that passes, and a hook that reports
+// a failure on godog's testing handle.
+func reportingSuite(t *testing.T, hook func(*godog.ScenarioContext)) {
+	t.Helper()
+
+	inMemorySuite(t,
+		vendorFeature("\n  Scenario: passes\n    Given a vendor step that passes\n"),
+		WithSteps(func(ctx *godog.ScenarioContext) {
+			ctx.Step(`^a vendor step that passes$`, func() error { return nil })
+			hook(ctx)
+		}),
+	)
+}
+
+func TestHelperScenarioHookReports(t *testing.T) {
+	onlyAsHelper(t)
+	reportingSuite(t, func(ctx *godog.ScenarioContext) {
+		ctx.After(func(ctx context.Context, _ *godog.Scenario, _ error) (context.Context, error) {
+			godog.T(ctx).Errorf("the scenario hook's check failed")
+			return ctx, nil
+		})
+	})
+}
+
+func TestHelperStepHookReports(t *testing.T) {
+	onlyAsHelper(t)
+	reportingSuite(t, func(ctx *godog.ScenarioContext) {
+		ctx.StepContext().After(func(ctx context.Context, _ *godog.Step, _ godog.StepResultStatus, _ error) (context.Context, error) {
+			godog.T(ctx).Errorf("the step hook's check failed")
+			return ctx, nil
+		})
+	})
+}
+
+// godog reads a failure reported on godog.T only after a step, so one a hook
+// reports at a scenario's last step was dropped.
+func TestAHookThatReportsOnGodogTFailsTheOwnTests(t *testing.T) {
+	for _, helper := range []string{"TestHelperScenarioHookReports", "TestHelperStepHookReports"} {
+		t.Run(helper, func(t *testing.T) {
+			output, err := runHelper(t, helper)
+			if err == nil {
+				t.Fatalf("the run passed although a hook reported a failure:\n%s", output)
+			}
+			if v := verdict(t, output, "own tests"); v != "failed" {
+				t.Errorf("own tests are %q, want failed", v)
+			}
+		})
+	}
+}
