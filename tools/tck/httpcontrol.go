@@ -237,15 +237,15 @@ func (c *HTTPControl) PrepareScenario(ctx context.Context) error {
 		return err
 	}
 
-	switch {
-	case status == http.StatusNotFound || status == http.StatusNotImplemented:
+	switch status {
+	case http.StatusNotFound, http.StatusNotImplemented:
 		// Documented fallback. Remembered so the probe happens once per suite.
 		c.mu.Lock()
 		unsupported := false
 		c.resetSupported = &unsupported
 		c.mu.Unlock()
 		return c.start(ctx)
-	case status >= 200 && status < 300:
+	case http.StatusOK:
 		c.mu.Lock()
 		supported := true
 		c.resetSupported = &supported
@@ -316,7 +316,7 @@ func (c *HTTPControl) start(ctx context.Context) error {
 
 // startWith brings the backend up on one named configuration.
 //
-// A /start that returned 2xx is a backend that is up, so this is also where the
+// A /start that returned 200 is a backend that is up, so this is also where the
 // outage flag is cleared — any other arrangement leaves a path that starts the
 // backend without recording it and costs every later scenario a restart.
 func (c *HTTPControl) startWith(ctx context.Context, configuration string) error {
@@ -329,13 +329,14 @@ func (c *HTTPControl) startWith(ctx context.Context, configuration string) error
 	return nil
 }
 
-// require performs a control call and fails on any non-2xx response.
+// require performs a control call and fails on any response but 200, the one
+// the control API documents.
 func (c *HTTPControl) require(ctx context.Context, path string, query url.Values) error {
 	status, err := c.call(ctx, path, query)
 	if err != nil {
 		return err
 	}
-	if status < 200 || status >= 300 {
+	if status != http.StatusOK {
 		return fmt.Errorf("POST %s on %s returned %d", path, c.baseURL, status)
 	}
 	return nil

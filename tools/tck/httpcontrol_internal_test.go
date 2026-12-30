@@ -468,3 +468,34 @@ func TestAwaitReadyGivesUpWithAMessageNamingTheLastFailure(t *testing.T) {
 		}
 	}
 }
+
+// The control API promises 200. A 202 is a backend that has accepted the
+// request and not yet carried it out.
+func TestOnlyA200IsSuccess(t *testing.T) {
+	for _, tc := range []struct {
+		path string
+		call func(*HTTPControl) error
+	}{
+		{"/reset", func(c *HTTPControl) error { return c.PrepareScenario(context.Background()) }},
+		{"/change", func(c *HTTPControl) error { return c.ChangeFlag(context.Background()) }},
+		{"/stop", func(c *HTTPControl) error { return c.Disconnect(context.Background()) }},
+		{"/start", func(c *HTTPControl) error { return c.Reconnect(context.Background()) }},
+	} {
+		t.Run(tc.path, func(t *testing.T) {
+			api := newFakeControlAPI(t)
+			api.answer(tc.path, http.StatusAccepted)
+			control, err := NewHTTPControl(api.server.URL)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			err = tc.call(control)
+			if err == nil {
+				t.Fatalf("POST %s answered 202 and was taken as success", tc.path)
+			}
+			if !strings.Contains(err.Error(), "returned 202") {
+				t.Errorf("the error does not name the status: %v", err)
+			}
+		})
+	}
+}
