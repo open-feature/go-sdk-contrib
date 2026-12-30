@@ -43,10 +43,10 @@ beside each declaration.
 ## flagd-testbed extensions
 
 Both suites also run flagd-testbed's [`tck-extensions`][tck-extensions] scenarios, the flagd-specific
-ones the canonical set does not ask. Each suite selects the scenarios tagged with its resolver and
-excludes three tags: `@fractional-v2`, since both resolvers bucket with v3; `@ext-config`, which
-builds options with no provider; and `@resolve`, which needs the `resolve` operator this provider's
-evaluator does not implement yet. The flagd steps
+ones the canonical set does not ask. Each suite selects the scenarios tagged with its resolver. Both
+exclude `@fractional-v2`, since both resolvers bucket with v3, and `@ext-config`, which builds options
+with no provider. RPC also excludes `@resolve`: the flagd in the testbed image, v0.19.0, has no
+`resolve` operator. In-process evaluates in the provider, which has it. The flagd steps
 (`an option …`, the two envoy steps) are in [`extensions_test.go`](extensions_test.go).
 
 ## The tally

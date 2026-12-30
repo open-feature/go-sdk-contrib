@@ -46,6 +46,10 @@ func TestFlagdRPCConformance(t *testing.T) {
 		resolver:     flagd.WithRPCResolver(),
 		extensionTag: "@rpc",
 
+		// The flagd in the testbed image, v0.19.0, has no resolve operator and
+		// answers these with PARSE_ERROR.
+		excludeTags: []string{"@resolve"},
+
 		// Withheld here, each measured rather than inferred:
 		//
 		//   tck.Stale -- this resolver sends PROVIDER_ERROR on connection loss
@@ -132,6 +136,7 @@ type conformanceSuite struct {
 	backendPort  int
 	resolver     flagd.ProviderOption
 	extensionTag string
+	excludeTags  []string // on top of those both suites exclude
 	capabilities []tck.Capability
 	readyTimeout time.Duration
 	deadlineMs   int
@@ -172,10 +177,9 @@ func runConformance(t *testing.T, suite conformanceSuite) {
 		tck.WithFeatures(testbed.TCKExtensions()),
 		tck.WithSteps(registerFlagdSteps),
 		tck.WithIncludeTags(suite.extensionTag),
-		// Both resolvers bucket with fractional v3; @ext-config builds options
-		// with no provider at all; @resolve needs the resolve operator, which
-		// this provider's evaluator does not implement yet.
-		tck.WithExcludeTags("@fractional-v2", "@ext-config", "@resolve"),
+		// Both resolvers bucket with fractional v3, and @ext-config builds
+		// options with no provider at all.
+		tck.WithExcludeTags(append([]string{"@fractional-v2", "@ext-config"}, suite.excludeTags...)...),
 
 		tck.WithProviderFromEndpoint(func(ctx context.Context, endpoint tck.BackendEndpoint) (openfeature.FeatureProvider, error) {
 			recordEndpoint(endpoint)
