@@ -215,16 +215,21 @@ func (r *runner) writeResult(report *strings.Builder, p *phase) {
 
 	counts := map[scenarioOutcome]int{}
 	// The rows of a Scenario Outline share a name, so equal lines are counted.
-	var skipped []string
+	var listed []string
 	times := map[string]int{}
 	for _, result := range p.results {
 		counts[result.outcome]++
-		if result.outcome != outcomeSkipped {
+		var line string
+		switch result.outcome {
+		case outcomeFailed:
+			line = "failed " + result.name
+		case outcomeSkipped:
+			line = fmt.Sprintf("skipped %s: %s", result.name, result.skip.text)
+		default:
 			continue
 		}
-		line := fmt.Sprintf("%s: %s", result.name, result.skip.text)
 		if times[line] == 0 {
-			skipped = append(skipped, line)
+			listed = append(listed, line)
 		}
 		times[line]++
 	}
@@ -232,11 +237,11 @@ func (r *runner) writeResult(report *strings.Builder, p *phase) {
 	fmt.Fprintf(report, "tck [%s]: %s: %s, %d scenario(s): %d passed, %d failed, %d skipped\n",
 		r.cfg.Name, p.name, verdict, len(p.results),
 		counts[outcomePassed], counts[outcomeFailed], counts[outcomeSkipped])
-	for _, line := range skipped {
+	for _, line := range listed {
 		if n := times[line]; n > 1 {
 			line = fmt.Sprintf("%s (%d times)", line, n)
 		}
-		fmt.Fprintf(report, "tck [%s]:   skipped %s\n", r.cfg.Name, line)
+		fmt.Fprintf(report, "tck [%s]:   %s\n", r.cfg.Name, line)
 	}
 }
 

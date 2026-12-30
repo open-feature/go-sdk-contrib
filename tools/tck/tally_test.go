@@ -333,3 +333,14 @@ func TestAPanicInTheOwnTestsKeepsTheConformanceResult(t *testing.T) {
 		t.Errorf("conformance is %q, want passed", v)
 	}
 }
+
+// The result names what failed, so that it can be read without the log above it.
+func TestTheResultNamesTheFailedScenarios(t *testing.T) {
+	output, err := runHelper(t, "TestHelperMixedSuite")
+	if err == nil {
+		t.Fatalf("a suite with a failing scenario passed:\n%s", output)
+	}
+	if want := "\ntck [helper]:   failed fails\n"; !strings.Contains(output, want) {
+		t.Errorf("want %q in:\n%s", want, output)
+	}
+}
