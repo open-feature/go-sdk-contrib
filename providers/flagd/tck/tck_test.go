@@ -56,11 +56,6 @@ func TestFlagdRPCConformance(t *testing.T) {
 		//     flag so a second Init proceeds, but the event stream never
 		//     signals ready again and Init returns "provider initialization
 		//     deadline exceeded".
-		//   tck.LargeIntegers -- large-integer-flag and huge-integer-flag are
-		//     absent from the pinned testbed image, so the capability cannot be
-		//     verified against this backend at all (flagd-testbed#392). Nothing
-		//     here is the provider's: Go's ResolveIntValue is int64 and has
-		//     room for both values.
 		//
 		// README.md has the rest of the table.
 		capabilities: []tck.Capability{
@@ -76,6 +71,7 @@ func TestFlagdRPCConformance(t *testing.T) {
 			tck.UnavailableInit,
 			tck.StringTyping,
 			tck.FullyTypedValues,
+			tck.LargeIntegers,
 		},
 
 		// The RPC resolver asks flagd to resolve each flag, so it is ready as
@@ -98,8 +94,7 @@ func TestFlagdInProcessConformance(t *testing.T) {
 		// PROVIDER_STALE on connection loss and only escalates to
 		// PROVIDER_ERROR once the retry grace period expires.
 		//
-		// tck.Reinitialization and tck.LargeIntegers are withheld for the
-		// reasons the RPC suite gives.
+		// tck.Reinitialization is withheld for the reason the RPC suite gives.
 		capabilities: []tck.Capability{
 			tck.Events,
 			tck.Lifecycle,
@@ -114,6 +109,7 @@ func TestFlagdInProcessConformance(t *testing.T) {
 			tck.UnavailableInit,
 			tck.StringTyping,
 			tck.FullyTypedValues,
+			tck.LargeIntegers,
 		},
 
 		// In-process syncs the whole ruleset before reporting ready, so it

@@ -33,17 +33,12 @@ beside each declaration.
 | --- | --- | --- | --- |
 | `@stale` | **no** | yes | RPC goes straight to `PROVIDER_ERROR` on connection loss and never emits `PROVIDER_STALE`; in-process emits it and escalates after the retry grace period. Requirement 5.1.1 permits both, so no deviation — but an application switching resolver silently stops receiving stale events. |
 | `@reinitialization` | no | no | `Init` after `Shutdown` never completes. Requirement 2.5.2 makes reuse permitted, not required, so this skips rather than fails. |
-| `@large-integers` | no | no | Not a provider property: `large-integer-flag` is absent from `flagd-testbed`, so nothing can be established. [flagd-testbed#392][testbed-392], named so the withholding does not outlive its reason. |
 | `@numeric-coercion` | yes | yes | Both widen an integer asked for as a float, and answer `TYPE_MISMATCH` to `float-flag` (0.5) asked for as an integer. |
 | `@disabled-flags` | yes | yes | Expected to split by architecture and does not: flagd answers reason `DISABLED` with an empty variant and a zero value, RPC recognises that pair and keeps the caller's default (`isDefaultOrDisabledFallback`), in-process reads the state out of the synced ruleset. |
 | `@standard-reasons` | yes | yes | flagd reports Appendix F's mapping exactly; all nine executed rows of `reason.feature` pass in both. It composes with `@targeting` and `@disabled-flags`, both declared, so none of them skip. |
 | `@string-typing` | yes | yes | flagd's definitions carry a type per flag, so a non-string flag asked for through the string accessor is a genuine mismatch. Gates the boolean and integer rows; both pass in both resolvers. |
 | `@fully-typed-values` | yes | yes | The same question for `float-flag` and `object-flag`, split out by spec `bda599f1` for backends that type booleans and integers natively and keep floats and structures as text. flagd is not one — a flag definition states its own type, floats and objects included — so both tags are declared and all four scenarios keep running. |
 | everything else | yes | yes | |
-
-The `@large-integers` row turns on a backend gap rather than a provider property, and follows
-[Appendix F's first rule for declaring][appendix-f-rules]: it has one scenario, and it cannot be asked
-at all.
 
 ## flagd-testbed extensions
 
@@ -63,8 +58,6 @@ wiring:
   suite excludes `@targetURI` for RPC for the same reason.
 - **Four metadata scenarios, in-process:** integer metadata comes back as `float64`.
 
-[testbed-392]: https://github.com/open-feature/flagd-testbed/pull/392
 [tck-extensions]: https://github.com/open-feature/flagd-testbed/tree/main/tck-extensions
 
 [appendix-f-ci]: https://github.com/open-feature/spec/blob/main/specification/appendix-f-provider-conformance.md#running-the-suite-in-ci
-[appendix-f-rules]: https://github.com/open-feature/spec/blob/main/specification/appendix-f-provider-conformance.md#rules-for-declaring
