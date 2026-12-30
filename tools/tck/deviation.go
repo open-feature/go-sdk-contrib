@@ -3,6 +3,7 @@ package tck
 import (
 	"errors"
 	"fmt"
+	"strings"
 )
 
 // KnownDeviation says one thing: this provider fails to do something it is
@@ -90,7 +91,7 @@ func validateDeviations(deviations []KnownDeviation) error {
 	var problems []error
 
 	for i, d := range deviations {
-		if d.Summary == "" {
+		if strings.TrimSpace(d.Summary) == "" {
 			problems = append(problems, fmt.Errorf(
 				"tck.WithKnownDeviations deviation %d has no Summary: a deviation exists to say what the gap is, and "+
 					"one that does not say it leaves a consumer no better off than the bare skip it "+

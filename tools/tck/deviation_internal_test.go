@@ -142,3 +142,12 @@ func TestValidateAcceptsNoDeviationsAtAll(t *testing.T) {
 		t.Errorf("validate rejected a config declaring no deviations: %v", err)
 	}
 }
+
+// A summary of white space says as little as an empty one.
+func TestABlankDeviationSummaryIsRefused(t *testing.T) {
+	for _, summary := range []string{"", " ", "\t\n"} {
+		if err := validateDeviations([]KnownDeviation{{Capability: Object, Summary: summary}}); err == nil {
+			t.Errorf("a deviation with summary %q was accepted", summary)
+		}
+	}
+}
