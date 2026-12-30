@@ -46,8 +46,7 @@ Both suites also run flagd-testbed's [`tck-extensions`][tck-extensions] scenario
 ones the canonical set does not ask, as their own tests. Each suite selects the scenarios tagged with
 its resolver; the others, and the excluded ones, are listed as skipped with the tag. Both
 exclude `@fractional-v2`, since both resolvers bucket with v3, and `@ext-config`, which builds options
-with no provider. RPC also excludes `@resolve`: the flagd in the testbed image, v0.19.0, has no
-`resolve` operator. In-process evaluates in the provider, which has it. The flagd steps
+with no provider. The flagd steps
 (`an option …`, the two envoy steps) are in [`extensions_test.go`](extensions_test.go).
 
 ## The results
@@ -55,14 +54,13 @@ with no provider. RPC also excludes `@resolve`: the flagd in the testbed image, 
 `make tck` prints each suite's claims and both results last, and adds them to the job summary. A
 scenario is a subtest, `TestFlagdRPCConformance/conformance/<scenario>` or `.../own_tests/<scenario>`.
 
-On flagd-testbed v4.0.0-beta.2 conformance passes for both resolvers and the own tests fail, so the
+On flagd-testbed v4.0.0-beta.5 conformance passes for both resolvers and the own tests fail, so the
 job is red. None of the failures is wiring, and none is excluded:
 
 - **Connection via TargetUri, RPC:** the RPC resolver does not dial an `envoy://` target
   ([go-sdk-contrib#1134][issue-1134]).
 - **Three metadata scenarios, in-process:** integer metadata comes back as `float64`
   ([go-sdk-contrib#1135][issue-1135]).
-- **Intermittent, either resolver:** a scenario that modifies a flag can fail with `POST /change … returned 500` after 5 s. This is a race in the testbed's launchpad, not the provider.
 
 [issue-1134]: https://github.com/open-feature/go-sdk-contrib/issues/1134
 [issue-1135]: https://github.com/open-feature/go-sdk-contrib/issues/1135
