@@ -211,7 +211,7 @@ func (r *runner) printOwnTests(out io.Writer, own *phase) {
 func (r *runner) writeResult(report *strings.Builder, p *phase) {
 	verdict := "failed"
 	switch {
-	case !p.ran:
+	case !p.ran, p.outside:
 		verdict = "no result"
 	case p.passed:
 		verdict = "passed"
@@ -241,6 +241,11 @@ func (r *runner) writeResult(report *strings.Builder, p *phase) {
 	fmt.Fprintf(report, "tck [%s]: %s: %s, %d scenario(s): %d passed, %d failed, %d skipped\n",
 		r.cfg.Name, p.name, verdict, len(p.results),
 		counts[outcomePassed], counts[outcomeFailed], counts[outcomeSkipped])
+	if p.outside {
+		fmt.Fprintf(report, "tck [%s]:   no result: the test that called tck.Run was failed while these "+
+			"scenarios ran, outside them, by a step, factory or control that reports on that test\n",
+			r.cfg.Name)
+	}
 	for _, line := range listed {
 		if n := times[line]; n > 1 {
 			line = fmt.Sprintf("%s (%d times)", line, n)

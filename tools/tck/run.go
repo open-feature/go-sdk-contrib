@@ -139,6 +139,10 @@ type phase struct {
 
 	// ran is set once the phase's subtest ran, and passed is its outcome.
 	ran, passed bool
+
+	// outside is set when the test that called Run was failed during the phase
+	// by something that is not one of its scenarios, which then give no result.
+	outside bool
 }
 
 // runPhase runs one of the two phases as a subtest, which is what gives each its
@@ -149,10 +153,14 @@ func (r *runner) runPhase(name string, run func(t *testing.T, p *phase)) *phase 
 	r.phase = p
 	r.mu.Unlock()
 
+	// A failing subtest fails the caller's test too, but then p.passed is false.
+	// One that was failed already hides nothing: an earlier result says why.
+	failedBefore := r.t.Failed()
 	p.passed = r.t.Run(name, func(t *testing.T) {
 		p.ran = true
 		run(t, p)
 	})
+	p.outside = p.passed && !failedBefore && r.t.Failed()
 	if !p.ran {
 		r.t.Errorf("tck [%s]: the %s scenarios did not run: a -run selector left them out, so "+
 			"there is no result", r.cfg.Name, name)
