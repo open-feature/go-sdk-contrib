@@ -362,15 +362,11 @@ func TestComposeExposesTheControlPortWithoutBeingAsked(t *testing.T) {
 	}
 }
 
-// TestCapabilitiesDeclaredEmptyIsNotSilence pins the one semantic an option can
-// express that a struct field could not: declaring no optional capability at
-// all, which is different from not saying anything and being given every one.
-func TestCapabilitiesDeclaredEmptyIsNotSilence(t *testing.T) {
-	if got := newConfig(nil).capabilities(); len(got) != len(AllCapabilities()) {
-		t.Errorf("a configuration that omits tck.WithCapabilities declared %v, want every declarable capability", got)
-	}
-	if got := newConfig([]Option{WithCapabilities()}).capabilities(); len(got) != 0 {
-		t.Errorf("tck.WithCapabilities() declared %v, want nothing at all", got)
+// Nothing is claimed unless an adoption claims it: a capability claimed by
+// default would be one nobody had to think about.
+func TestNothingIsClaimedByDefault(t *testing.T) {
+	if got := newConfig(nil).Capabilities; len(got) != 0 {
+		t.Errorf("an adoption without tck.WithCapabilities claims %s", formatCapabilities(got))
 	}
 }
 
@@ -393,12 +389,10 @@ func TestLaterOptionsWin(t *testing.T) {
 }
 
 // A reserved capability is one the vocabulary names and no scenario carries --
-// see Capability.IsReserved. These tests pin the three places that could put
-// one into a report: the declare-everything convenience, the default when
-// tck.WithCapabilities is omitted, and an adopter naming one outright.
+// see Capability.IsReserved. These tests pin that it cannot be claimed.
 
-func TestAllCapabilitiesOmitsReservedCapabilities(t *testing.T) {
-	for _, c := range AllCapabilities() {
+func TestTheDeclarableCapabilitiesOmitReservedOnes(t *testing.T) {
+	for _, c := range declarableCapabilities() {
 		if c.IsReserved() {
 			t.Errorf("AllCapabilities returned the reserved capability %s; an adoption starting "+
 				"from the full set would declare a tag no scenario carries", c)
@@ -409,26 +403,15 @@ func TestAllCapabilitiesOmitsReservedCapabilities(t *testing.T) {
 	// subset: a capability quietly dropped from the default is a gap an adopter
 	// never sees reported.
 	returned := make(map[Capability]bool, len(allCapabilities))
-	for _, c := range AllCapabilities() {
+	for _, c := range declarableCapabilities() {
 		returned[c] = true
 	}
 	for _, c := range allCapabilities {
 		_, inexpressible := c.IsInexpressible()
 		undeclarable := c.IsReserved() || inexpressible
 		if undeclarable == returned[c] {
-			t.Errorf("AllCapabilities is wrong about %s: reserved=%v, inexpressible=%v, returned=%v",
+			t.Errorf("declarableCapabilities is wrong about %s: reserved=%v, inexpressible=%v, returned=%v",
 				c, c.IsReserved(), inexpressible, returned[c])
-		}
-	}
-}
-
-func TestTheDefaultCapabilitySetOmitsReservedCapabilities(t *testing.T) {
-	// nil means "declare everything", which is the shape that most easily picks
-	// up a tag nothing examined.
-	cfg := newConfig(nil)
-	for _, c := range cfg.capabilities() {
-		if c.IsReserved() {
-			t.Errorf("the default capability set contains the reserved capability %s", c)
 		}
 	}
 }
@@ -463,16 +446,6 @@ func TestAReservedCapabilityCannotBeDeclared(t *testing.T) {
 		}
 	}
 
-	caps, err := newCapabilitySet(newConfig(nil).capabilities())
-	if err != nil {
-		t.Fatalf("the default capability set does not validate: %v", err)
-	}
-	for _, capability := range caps.sorted() {
-		if capability.IsReserved() {
-			t.Errorf("the default capability set contains the reserved capability %s; a "+
-				"declare-everything default must not hand out tags nothing tests", capability)
-		}
-	}
 }
 
 // The expiry check on reservedCapabilities -- see expiredReservation for the
@@ -607,7 +580,7 @@ func TestACanonicalScenarioCarryingAnUnknownTagFailsTheRun(t *testing.T) {
 // TestAKnownTagOnACanonicalScenarioIsAccepted is the other half, so that the
 // check above cannot pass by rejecting everything.
 func TestAKnownTagOnACanonicalScenarioIsAccepted(t *testing.T) {
-	for _, capability := range AllCapabilities() {
+	for _, capability := range declarableCapabilities() {
 		sc := canonicalScenarioWithTags("a canonical scenario", capability.Tag())
 		if tag, unknown := unknownCapabilityTag(sc); unknown {
 			t.Errorf("%s is in the vocabulary but %q was reported unknown", capability, tag)
@@ -653,7 +626,7 @@ func TestAnExtensionScenarioMayCarryAnyTag(t *testing.T) {
 // adopterTagConfig is validConfig with a capability declaration narrow enough
 // to need no further options, so a test of the tag selection sees that
 // selection's error rather than the tck.WithUnavailableProvider one that the
-// default tck.AllCapabilities() raises.
+// default tck.declarableCapabilities() raises.
 func adopterTagConfig(opts ...Option) *config {
 	return validConfig(append([]Option{WithCapabilities(Events)}, opts...)...)
 }
@@ -668,7 +641,7 @@ func adopterRunner(t *testing.T, opts ...Option) *runner {
 	if err := cfg.validate(); err != nil {
 		t.Fatalf("the configuration under test was rejected: %v", err)
 	}
-	caps, err := newCapabilitySet(cfg.capabilities())
+	caps, err := newCapabilitySet(cfg.Capabilities)
 	if err != nil {
 		t.Fatalf("newCapabilitySet: %v", err)
 	}
@@ -1200,10 +1173,10 @@ func TestValidateRejectsAnInexpressibleCapability(t *testing.T) {
 	}
 }
 
-func TestAllCapabilitiesOmitsAnInexpressibleCapability(t *testing.T) {
+func TestTheDeclarableCapabilitiesOmitAnInexpressibleOne(t *testing.T) {
 	withInexpressible(t, NumericCoercion, "the language has a single numeric type")
 
-	for _, c := range AllCapabilities() {
+	for _, c := range declarableCapabilities() {
 		if c == NumericCoercion {
 			t.Fatal("AllCapabilities returned a capability the SDK cannot express; an adoption " +
 				"starting from the full set would be refused for something it did not choose")
@@ -1211,7 +1184,7 @@ func TestAllCapabilitiesOmitsAnInexpressibleCapability(t *testing.T) {
 	}
 
 	// The default when tck.WithCapabilities is unset is the same set.
-	for _, c := range newConfig(nil).capabilities() {
+	for _, c := range newConfig(nil).Capabilities {
 		if c == NumericCoercion {
 			t.Fatal("the default capability set contains a capability the SDK cannot express")
 		}

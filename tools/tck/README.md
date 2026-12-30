@@ -85,7 +85,7 @@ is needed, depends on whether the provider has a backend.
 | `tck.WithStartupTimeout(d)` | no | 60s | how long to wait for the stack and its control API |
 | `tck.WithControl(c)` | manual path | — | a `tck.BackendControl` of your own — see [Controlling the backend](#controlling-the-backend) |
 | `tck.WithUnavailableProvider(f)` | for `@unavailable` | — | a provider pointed at nothing, for the dead-backend scenarios |
-| `tck.WithCapabilities(caps...)` | no | `tck.AllCapabilities()` | what this provider supports — see [Declaring capabilities](#declaring-capabilities) |
+| `tck.WithCapabilities(caps...)` | no | none | what this provider claims to support — see [Declaring capabilities](#declaring-capabilities) |
 | `tck.WithKnownDeviations(devs...)` | no | none | required behaviour this provider does not have — see [Known deviations](#known-deviations) |
 | `tck.WithEventTimeout(d)` | no | 12s | how long to wait for an expected provider event |
 | `tck.WithReadyTimeout(d)` | no | 30s | how long to wait for `READY`; also bounds the client-state step and each direct `Init` and `Shutdown` |
@@ -113,9 +113,10 @@ resolved.
 ## Declaring capabilities
 
 Each scenario exercising an optional part of the contract carries a Gherkin tag, and a provider
-declares what it supports. **A scenario whose capability was not declared is reported as skipped
-with the reason, never as passed.** The vocabulary, what each tag means, and the six rules for
-deciding whether to declare one are [Appendix F's][appendix-f-caps]. This is the Go spelling:
+claims what it supports. **A scenario runs only if every capability it is tagged with is claimed;
+otherwise it is skipped and reported as not claimed, never as passed.** The scenarios without a tag
+are the basics and always run. The vocabulary, what each tag means, and the rules for deciding
+whether to claim one are [Appendix F's][appendix-f-caps]. This is the Go spelling:
 
 | Capability | Tag | Capability | Tag |
 | --- | --- | --- | --- |
@@ -128,11 +129,10 @@ deciding whether to declare one are [Appendix F's][appendix-f-caps]. This is the
 | `tck.UnavailableInit` | `@unavailable` | `tck.StringTyping` | `@string-typing` |
 | `tck.FullyTypedValues` | `@fully-typed-values` | `tck.Caching` | `@caching` — reserved, **not declarable** |
 
-Omitting `tck.WithCapabilities` declares `tck.AllCapabilities()`, which excludes the reserved tags.
-Narrow it rather than widening it: start from the default, run the suite, and remove only what your
-provider genuinely cannot do — a judgement Appendix F makes **per scenario, not per tag**. Passing
-the option with no capability at all is a declaration too, and says this provider supports none of
-the optional parts.
+**Nothing is claimed by default**, so an adoption without `tck.WithCapabilities` runs the basics
+only. Claim a capability when your provider supports all of it: one failing scenario of a claimed
+capability fails the run. List each claim out. There is no helper that claims all of them or all but
+some, so a capability added later is not claimed by accident.
 
 Three of these are gated by an argument rather than by a gap in the specification, and are the ones
 most likely to be withheld by a provider that is doing nothing wrong. `@numeric-coercion` borrows
@@ -502,7 +502,7 @@ already depends on cache invalidation working, without saying so.
 [appendix-a]: https://github.com/open-feature/spec/blob/main/specification/appendix-a-included-utilities.md
 [assets]: https://github.com/open-feature/spec/blob/main/specification/assets/provider-tck/README.md
 [appendix-f]: https://github.com/open-feature/spec/blob/main/specification/appendix-f-provider-conformance.md
-[appendix-f-caps]: https://github.com/open-feature/spec/blob/main/specification/appendix-f-provider-conformance.md#capabilities-how-a-provider-says-what-it-cannot-do
+[appendix-f-caps]: https://github.com/open-feature/spec/blob/main/specification/appendix-f-provider-conformance.md#capabilities
 [appendix-f-ci]: https://github.com/open-feature/spec/blob/main/specification/appendix-f-provider-conformance.md#running-the-suite-in-ci
 [appendix-f-control]: https://github.com/open-feature/spec/blob/main/specification/appendix-f-provider-conformance.md#the-control-api
 [appendix-f-deviations]: https://github.com/open-feature/spec/blob/main/specification/appendix-f-provider-conformance.md#rules-for-declaring

@@ -9,18 +9,19 @@ import (
 // Capability is an optional part of the OpenFeature provider contract that a
 // provider may or may not support.
 //
-// Each corresponds to exactly one Gherkin tag. An adopter declares the ones its
-// provider supports through tck.WithCapabilities; a scenario carrying an
-// undeclared tag is skipped before its first step runs and reported as skipped
-// with the reason, never as passed. Scenarios with no capability tag are
-// mandatory and always run.
+// Each corresponds to exactly one Gherkin tag. An adopter claims the ones its
+// provider supports through tck.WithCapabilities, and nothing is claimed
+// otherwise. A scenario runs only if every capability it is tagged with is
+// claimed; if not it is skipped before its first step and reported as not
+// claimed, never as passed. Scenarios with no capability tag are the basics: they
+// always run, and a provider cannot switch them off.
 //
 // [Appendix F] owns the vocabulary, what each tag means and the rules for
 // deciding whether to declare one; the comments below add what is specific to
 // Go. Two kinds of capability cannot be declared: see [Capability.IsReserved]
 // and [Capability.IsInexpressible].
 //
-// [Appendix F]: https://github.com/open-feature/spec/blob/main/specification/appendix-f-provider-conformance.md#capabilities-how-a-provider-says-what-it-cannot-do
+// [Appendix F]: https://github.com/open-feature/spec/blob/main/specification/appendix-f-provider-conformance.md#capabilities
 type Capability string
 
 const (
@@ -242,9 +243,8 @@ func (c Capability) IsInexpressible() (string, bool) {
 // IsReserved reports whether this capability is reserved: part of the
 // vocabulary, carried by no scenario, and therefore not declarable.
 //
-// A reserved capability is not returned by AllCapabilities, and naming one in
-// tck.WithCapabilities is a configuration error rather than a conformance
-// result.
+// Naming one in tck.WithCapabilities is a configuration error rather than a
+// conformance result.
 func (c Capability) IsReserved() bool {
 	for _, reserved := range reservedCapabilities {
 		if c == reserved {
@@ -254,19 +254,13 @@ func (c Capability) IsReserved() bool {
 	return false
 }
 
-// AllCapabilities returns every capability the TCK recognises except the
-// reserved ones, which no scenario carries, and the ones the Go SDK cannot
-// express, which no provider here could satisfy however it is written. It is
-// the default when tck.WithCapabilities is unset.
+// declarableCapabilities is every capability a provider can claim: all but the
+// reserved ones and the ones the Go SDK cannot express.
 //
-// It is a reasonable starting point for a new adoption: declare everything, run
-// the suite, and remove only what your provider genuinely cannot do.
-//
-// The reserved exclusion matters because this is the convenience through which
-// a reserved tag gets claimed by accident: an adoption that starts from
-// everything and removes what it cannot do picks the tag up on the way past,
-// and the published report then asserts a capability nothing examined.
-func AllCapabilities() []Capability {
+// Unexported on purpose: Appendix F forbids offering a "claim all" or an
+// "everything except" helper, so that each claim is written out and a capability
+// added later is not claimed by accident.
+func declarableCapabilities() []Capability {
 	out := make([]Capability, 0, len(allCapabilities))
 	for _, c := range allCapabilities {
 		if c.IsReserved() {
@@ -317,7 +311,7 @@ func newCapabilitySet(caps []Capability) (capabilitySet, error) {
 		if _, known := CapabilityForTag(string(c)); !known {
 			return nil, fmt.Errorf(
 				"unknown capability %q: capabilities are the constants declared in this package, one of %s",
-				c, formatCapabilities(AllCapabilities()))
+				c, formatCapabilities(declarableCapabilities()))
 		}
 		if reason, inexpressible := c.IsInexpressible(); inexpressible {
 			return nil, fmt.Errorf(
@@ -327,7 +321,7 @@ func newCapabilitySet(caps []Capability) (capabilitySet, error) {
 					"other languages, and no provider here can be asked, so declaring it would put "+
 					"a claim in a conformance report that no scenario could verify. Remove it; the "+
 					"declarable capabilities are %s",
-				c, reason, formatCapabilities(AllCapabilities()))
+				c, reason, formatCapabilities(declarableCapabilities()))
 		}
 		if c.IsReserved() {
 			return nil, fmt.Errorf(
@@ -335,7 +329,7 @@ func newCapabilitySet(caps []Capability) (capabilitySet, error) {
 					"declaring it cannot be verified and cannot even produce a skip — a conformance "+
 					"report saying it was declared would claim something nothing examined. Remove it; "+
 					"the declarable capabilities are %s",
-				c, formatCapabilities(AllCapabilities()))
+				c, formatCapabilities(declarableCapabilities()))
 		}
 		set[c] = struct{}{}
 	}

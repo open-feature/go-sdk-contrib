@@ -62,15 +62,9 @@ type config struct {
 	// not exist. Set by WithUnavailableProvider.
 	NewUnavailableProvider ProviderFactory
 
-	// Capabilities declares which optional parts of the provider contract this
-	// provider supports. Set by WithCapabilities.
+	// Capabilities is the optional parts of the provider contract this provider
+	// claims. Set by WithCapabilities.
 	Capabilities []Capability
-
-	// capabilitiesDeclared records that WithCapabilities was passed at all, so
-	// that declaring nothing stays different from saying nothing. Without it a
-	// bare WithCapabilities() would quietly declare everything, the opposite of
-	// what it says.
-	capabilitiesDeclared bool
 
 	// IncludeTags narrows the adopter's own extension scenarios to those
 	// carrying one of these Gherkin tags. Set by WithIncludeTags.
@@ -167,25 +161,22 @@ func WithUnavailableProvider(factory ProviderFactory) Option {
 	return func(c *config) { c.NewUnavailableProvider = factory }
 }
 
-// WithCapabilities declares which optional parts of the provider contract this
-// provider supports. Scenarios tagged with an undeclared capability are
-// reported as skipped with the reason, never as passed.
+// WithCapabilities claims the optional parts of the provider contract this
+// provider supports. Each claim is a statement the run tests: one failing
+// scenario of a claimed capability fails the run. A scenario tagged with a
+// capability that is not claimed is skipped and reported as not claimed, never
+// as passed.
 //
-// Omitting the option declares AllCapabilities. Narrow rather than widen: start
-// from the default, run the suite, and remove only what your provider genuinely
-// cannot do. Passing no capability at all is a declaration too — it says this
-// provider supports none of the optional parts — and is not the same as
-// omitting the option.
+// Nothing is claimed by default, so without this option only the basics run.
+// Claim a capability when the provider supports all of it, and list each claim
+// out; decide by running the suite, not by reading the provider's source.
 //
 // A reserved capability (see Capability.IsReserved) and one the Go SDK cannot
 // express (see Capability.IsInexpressible) are both rejected here, as
 // configuration mistakes rather than conformance results. The error says which
 // is which, because they mean different things.
 func WithCapabilities(capabilities ...Capability) Option {
-	return func(c *config) {
-		c.Capabilities = capabilities
-		c.capabilitiesDeclared = true
-	}
+	return func(c *config) { c.Capabilities = capabilities }
 }
 
 // WithIncludeTags narrows this suite to the extension scenarios carrying at
@@ -362,7 +353,7 @@ func (c *config) validate() error {
 		problems = append(problems, err)
 	}
 
-	caps, err := newCapabilitySet(c.capabilities())
+	caps, err := newCapabilitySet(c.Capabilities)
 	if err != nil {
 		problems = append(problems, err)
 	} else if caps.has(UnavailableInit) && c.NewUnavailableProvider == nil {
@@ -489,15 +480,6 @@ func validateAdopterTagList(option string, tags []string) []error {
 	}
 
 	return problems
-}
-
-// capabilities returns the declared capability list, defaulting to
-// AllCapabilities.
-func (c *config) capabilities() []Capability {
-	if !c.capabilitiesDeclared {
-		return AllCapabilities()
-	}
-	return c.Capabilities
 }
 
 func (c *config) eventTimeout() time.Duration {

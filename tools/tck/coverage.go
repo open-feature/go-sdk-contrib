@@ -99,7 +99,7 @@ func checkEveryCapabilityGates() error {
 	}
 
 	var dead []error
-	for _, capability := range AllCapabilities() {
+	for _, capability := range declarableCapabilities() {
 		if !gates[capability] {
 			dead = append(dead, fmt.Errorf("capability %s gates no canonical scenario", capability.Tag()))
 		}

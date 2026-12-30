@@ -67,7 +67,7 @@ func Run(t *testing.T, opts ...Option) {
 		t.Fatalf("tck: invalid configuration:\n%v", err)
 	}
 
-	caps, err := newCapabilitySet(cfg.capabilities())
+	caps, err := newCapabilitySet(cfg.Capabilities)
 	if err != nil {
 		t.Fatalf("tck: invalid configuration:\n%v", err)
 	}

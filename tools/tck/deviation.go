@@ -108,7 +108,7 @@ func validateDeviations(deviations []KnownDeviation) error {
 			problems = append(problems, fmt.Errorf(
 				"tck.WithKnownDeviations deviation %d names unknown capability %q: capabilities are the constants "+
 					"declared in this package, one of %s",
-				i, d.Capability, formatCapabilities(AllCapabilities())))
+				i, d.Capability, formatCapabilities(declarableCapabilities())))
 			continue
 		}
 
