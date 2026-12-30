@@ -56,6 +56,7 @@ wiring:
 - **Connection via TargetUri, RPC:** the RPC resolver does not dial an `envoy://` target; the e2e
   suite excludes `@targetURI` for RPC for the same reason.
 - **Three metadata scenarios, in-process:** integer metadata comes back as `float64`.
+- **Intermittent, either resolver:** a scenario that modifies a flag can fail with `POST /change … returned 500` after 5 s. This is a race in the testbed's launchpad, not the provider.
 
 [tck-extensions]: https://github.com/open-feature/flagd-testbed/tree/main/tck-extensions
 
