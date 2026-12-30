@@ -50,17 +50,11 @@ func TestFlagdRPCConformance(t *testing.T) {
 		// answers these with PARSE_ERROR.
 		excludeTags: []string{"@resolve"},
 
-		// Withheld here, each measured rather than inferred:
-		//
-		//   tck.Reinitialization -- Shutdown clears the provider's initialised
-		//     flag so a second Init proceeds, but the event stream never
-		//     signals ready again and Init returns "provider initialization
-		//     deadline exceeded".
-		//
-		// README.md has the rest of the table.
+		// README.md has the table.
 		capabilities: []tck.Capability{
 			tck.Events,
 			tck.Lifecycle,
+			tck.Reinitialization,
 			tck.Stale,
 			tck.ConfigurationChange,
 			tck.Object,
@@ -91,7 +85,10 @@ func TestFlagdInProcessConformance(t *testing.T) {
 		resolver:     flagd.WithInProcessResolver(),
 		extensionTag: "@in-process",
 
-		// tck.Reinitialization is withheld for the reason the RPC suite gives.
+		// tck.Reinitialization is withheld, measured rather than inferred:
+		// Shutdown leaves the service's ready flag set and its sync.Once guards
+		// used, so a second Init returns "provider initialization deadline
+		// exceeded".
 		capabilities: []tck.Capability{
 			tck.Events,
 			tck.Lifecycle,

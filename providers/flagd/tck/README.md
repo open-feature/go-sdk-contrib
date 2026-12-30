@@ -31,7 +31,7 @@ beside each declaration.
 
 | Capability | RPC | in-process | Why |
 | --- | --- | --- | --- |
-| `@reinitialization` | no | no | `Init` after `Shutdown` never completes. Requirement 2.5.2 makes reuse permitted, not required, so this skips rather than fails. |
+| `@reinitialization` | yes | **no** | In-process, `Init` after `Shutdown` never completes: `Shutdown` leaves the service's ready flag set and its `sync.Once` guards used, so a second `Init` gets neither a ready event nor a ready signal. Requirement 2.5.2 makes reuse permitted, not required, so this skips rather than fails. |
 | `@numeric-coercion` | yes | yes | Both widen an integer asked for as a float, and answer `TYPE_MISMATCH` to `float-flag` (0.5) asked for as an integer. |
 | `@disabled-flags` | yes | yes | Expected to split by architecture and does not: flagd answers reason `DISABLED` with an empty variant and a zero value, RPC recognises that pair and keeps the caller's default (`isDefaultOrDisabledFallback`), in-process reads the state out of the synced ruleset. |
 | `@standard-reasons` | yes | yes | flagd reports Appendix F's mapping exactly; all nine executed rows of `reason.feature` pass in both. It composes with `@targeting` and `@disabled-flags`, both declared, so none of them skip. |
