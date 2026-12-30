@@ -58,16 +58,16 @@ func TestOFREPConformance(t *testing.T) {
 		}),
 
 		// tck.WithUnavailableProvider is deliberately absent: this provider
-		// cannot declare tck.UnavailableInit. See below.
+		// cannot claim tck.UnavailableInit. See below.
 
-		// Every omission below is a property of the provider's code rather than
+		// Nothing is claimed by default. Every omission below is a property of the provider's code rather than
 		// a preference. The OFREP provider is stateless -- Metadata, the five
 		// typed *Evaluation methods and Hooks, and neither
 		// openfeature.EventHandler nor openfeature.StateHandler -- so:
 		//
 		//   tck.Events, tck.ConfigurationChange, tck.Stale -- with no
 		//     EventChannel the provider can never publish a provider event.
-		//     Declaring tck.Events would buy one green scenario that asserts
+		//     Claiming tck.Events would buy one green scenario that asserts
 		//     nothing: "becomes ready" would pass on the READY the SDK
 		//     synthesises for a provider with no StateHandler, which is emitted
 		//     identically against a backend that does not exist.
@@ -76,9 +76,9 @@ func TestOFREPConformance(t *testing.T) {
 		//     than settling into ERROR. The evaluation half of the contract is
 		//     honoured -- an unreachable host yields a GENERAL resolution error
 		//     and the code default -- but the state half cannot be, so these
-		//     are withheld rather than half-met.
+		//     are not claimed rather than half-met.
 		//
-		// Of the declared ones, tck.DisabledFlags is worth naming: each typed
+		// Of the claimed ones, tck.DisabledFlags is worth naming: each typed
 		// resolver in internal/evaluate/flags.go checks the DISABLED reason
 		// BEFORE it type-asserts, which is what lets a response carrying no
 		// value member resolve to the caller's default rather than to

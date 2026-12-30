@@ -9,7 +9,7 @@ README](../../../tools/tck/README.md#running-it); the reasoning is [Appendix F's
 
 ```bash
 make tck                                 # from the repository root
-go test -tags=tck -timeout=20m ./...     # equivalently, from here
+go test -tags=tck -timeout=20m -v ./...  # equivalently, from here; without -v a green run shows nothing
 ```
 
 Docker is the only prerequisite; there is no submodule to check out and no container code in
@@ -25,28 +25,28 @@ canonical flag set, with no new image. Only this suite reads that Compose file, 
 harness for 8016. The flagd suites take their stack from the `flagd-testbed/v4` Go module, so the two
 run different testbed releases.
 
-## What it declares
+## What it claims
 
 The OFREP provider is stateless: `Metadata`, the five typed `*Evaluation` methods and `Hooks`, and
-neither `openfeature.EventHandler` nor `openfeature.StateHandler`. [`tck_test.go`](tck_test.go)
-carries the short form beside the declaration.
+neither `openfeature.EventHandler` nor `openfeature.StateHandler`. Nothing is claimed by default, so
+[`tck_test.go`](tck_test.go) lists every claim, with the short form of each reason.
 
-| Capability | Declared | Why |
+| Capability | Claimed | Why |
 | --- | --- | --- |
 | `@object` | yes | `ObjectEvaluation` passes the decoded JSON object through, and every scalar request against it reports `TYPE_MISMATCH`. |
 | `@numeric-coercion` | yes | `ResolveInt` round-trips the decoded `float64` through `int64` and reports `TYPE_MISMATCH` when lossy. The other direction is deliberately loose — `integer-flag` as a float returns `10.0`, JSON having one number type — and has a passing scenario of its own, widening being lossless. |
 | `@variants` | yes | The response carries `variant` and the provider passes it into `ResolutionDetail`; all eight rows pass. |
 | `@targeting` | yes | The evaluation context is the OFREP request body, so `targeting-key-flag` resolves `hit` for a matching key and `miss` otherwise. |
-| `@standard-reasons` | yes | The provider passes the server's `reason` through and flagd's OFREP endpoint sends Appendix F's mapping. Composes with `@targeting` and `@disabled-flags`, both declared, so none of its scenarios skips. |
+| `@standard-reasons` | yes | The provider passes the server's `reason` through and flagd's OFREP endpoint sends Appendix F's mapping. Composes with `@targeting` and `@disabled-flags`, both claimed, so none of its scenarios skips. |
 | `@disabled-flags` | yes | Expected to be impossible here and is not — see below. |
 | `@string-typing` | yes | The wire format is JSON, so a boolean arrives as a JSON boolean and each typed resolver in `internal/evaluate/flags.go` type-asserts before it returns; nothing formats a resolved value. Gates the boolean and integer rows, and both pass. |
-| `@fully-typed-values` | yes | The same question for `float-flag` and `object-flag`, split out by spec `bda599f1`. JSON distinguishes a number and an object from a string just as it does a boolean, so these arrive typed too and the assertion holds. Both tags declared, all four scenarios pass. |
+| `@fully-typed-values` | yes | The same question for `float-flag` and `object-flag`, split out by spec `bda599f1`. JSON distinguishes a number and an object from a string just as it does a boolean, so these arrive typed too and the assertion holds. Both tags claimed, all four scenarios pass. |
 | `@events` | no | No `EventChannel`; the provider can never publish a provider event. |
 | `@configuration-change`, `@stale` | no | Follow from `@events`. Values do change on the next evaluation; nothing signals that they did. |
 | `@lifecycle`, `@unavailable` | no | Nothing to initialise or shut down, so `lifecycle.feature` would assert SDK behaviour: the SDK synthesises `PROVIDER_READY` for a provider with no `StateHandler`, even against a backend that does not exist. |
 | `@large-integers` | yes | The value arrives as a JSON number decoded into `float64`, which holds 2^53 - 1 exactly, so `ResolveInt` returns it unchanged. |
 
-The withheld capabilities skip 8 of the 65 canonical scenarios; the remaining **57 run**, which is
+The capabilities it does not claim skip 8 of the 65 canonical scenarios; the remaining **57 run**, which is
 the part that catches cross-language disagreements.
 
 **`@disabled-flags` was expected to be impossible here.** The capability is gated because a disabled
@@ -58,7 +58,11 @@ disabled flag from a resolved one rather than carry the default. Each typed reso
 missing `value` would come back as `TYPE_MISMATCH`, so the branch earns the tag rather than JSON
 decoding doing it by accident.
 
-## The tally
+## The results
+
+The suite has no extension scenarios, so its one result is conformance; own tests are reported as
+none. `make tck` prints the claims and both lines last and adds them to the job summary. A scenario is
+a subtest, `TestOFREPConformance/conformance/<scenario>`.
 
 Every scenario that runs passes on `flagd-testbed:v3.13.0`, and no known deviation is recorded.
 
