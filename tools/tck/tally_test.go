@@ -314,3 +314,22 @@ func TestAPartialRunDoesNotSayEverythingRan(t *testing.T) {
 		t.Errorf("a partial run says every applicable scenario ran:\n%s", output)
 	}
 }
+
+func TestHelperPanickingStepsSuite(t *testing.T) {
+	onlyAsHelper(t)
+	inMemorySuite(t,
+		vendorFeature("\n  Scenario: x\n    Given a stable provider\n"),
+		WithSteps(func(*godog.ScenarioContext) { panic("the adopter's registration broke") }))
+}
+
+// The conformance result is printed when its phase ends, so that a panic in the
+// adopter's own registration does not take it with it.
+func TestAPanicInTheOwnTestsKeepsTheConformanceResult(t *testing.T) {
+	output, err := runHelper(t, "TestHelperPanickingStepsSuite")
+	if err == nil {
+		t.Fatalf("a panicking suite passed:\n%s", output)
+	}
+	if v := verdict(t, output, "conformance"); v != "passed" {
+		t.Errorf("conformance is %q, want passed", v)
+	}
+}

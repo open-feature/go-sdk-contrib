@@ -172,19 +172,30 @@ func (r *runner) noteSkip(scenarioID string, reason skipReason) {
 	current.skipReasons[scenarioID] = reason
 }
 
-// printResults writes the claims and the backend control, then the two results,
-// each with its tally and the reason for each scenario it skipped.
+// printConformance writes the claims and the backend control, then the
+// conformance result with its tally and the reason for each scenario it
+// skipped.
 //
 // To standard output rather than to the test log, which a passing test shows
 // only under -v. go test run over a list of packages still hides all output of
-// a package that passes.
-func (r *runner) printResults(out io.Writer, conformance, own *phase) {
+// a package that passes, so the suite is run with -v.
+func (r *runner) printConformance(out io.Writer, conformance *phase) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
 	var report strings.Builder
 	r.writeContext(&report, conformance.results)
 	r.writeResult(&report, conformance)
+	_, _ = io.WriteString(out, report.String())
+}
+
+// printOwnTests writes the own tests' result the same way; own is nil when the
+// adopter has none.
+func (r *runner) printOwnTests(out io.Writer, own *phase) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	var report strings.Builder
 	if own == nil {
 		fmt.Fprintf(&report, "tck [%s]: own tests: none\n", r.cfg.Name)
 	} else {

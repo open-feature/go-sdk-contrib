@@ -110,13 +110,15 @@ func Run(t *testing.T, opts ...Option) {
 		r.runFeatures(t, canonicalFeatures(), nil)
 		r.checkCanonicalCoverage(t, p)
 	})
+	// At once, so that nothing the own tests do can lose it.
+	r.printConformance(os.Stdout, conformance)
 
 	var own *phase
 	if cfg.ExtensionFeatures != nil {
 		own = r.runPhase("own tests", r.runOwnTests)
 	}
 
-	r.printResults(os.Stdout, conformance, own)
+	r.printOwnTests(os.Stdout, own)
 }
 
 // phase is one of the two runs a suite makes, and the result it gives.
