@@ -64,3 +64,24 @@ func TestOwnTestsSkippedByTheGateAlonePass(t *testing.T) {
 		t.Errorf("own tests skipped as not claimed failed: %v\n%s", err, output)
 	}
 }
+
+func TestHelperSelectionGatedSuite(t *testing.T) {
+	onlyAsHelper(t)
+	// The include tag matches one scenario, which the gate then skips.
+	inMemorySuite(t, vendorFeature(`
+  @mine @stale
+  Scenario: selected
+    Given a vendor step that passes
+
+  Scenario: left out
+    Given a vendor step that passes
+`), passingStep(), WithIncludeTags("@mine"))
+}
+
+// A gate skip shows that the selection matched something.
+func TestASelectionTheGateSkipsAllOfPasses(t *testing.T) {
+	output, err := runHelper(t, "TestHelperSelectionGatedSuite")
+	if err != nil || verdict(t, output, "own tests") != "passed" {
+		t.Errorf("own tests whose selection the gate skipped failed: %v\n%s", err, output)
+	}
+}

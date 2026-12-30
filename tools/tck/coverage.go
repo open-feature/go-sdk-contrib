@@ -303,22 +303,22 @@ func (r *runner) checkExtensionCoverage(t *testing.T, p *phase, expected []*godo
 	}
 }
 
-// checkSomethingRan fails own tests of which no scenario ran, unless the
-// capability gate alone skipped them. A tag selection that drops every scenario,
-// or steps that skip every one, leaves nothing to pass.
+// checkSomethingRan fails own tests of which no scenario ran and none was
+// skipped by the capability gate. A tag selection that matched nothing, or steps
+// that skip every scenario, leaves nothing to pass; a gate skip shows the
+// selection matched something the provider does not claim.
 func (r *runner) checkSomethingRan(t *testing.T, p *phase) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	gateOnly := true
+	if len(p.results) == 0 {
+		return
+	}
 	for _, result := range p.results {
-		if result.outcome != outcomeSkipped {
+		if result.outcome != outcomeSkipped || result.skip.byGate {
 			return
 		}
-		gateOnly = gateOnly && result.skip.byGate
 	}
-	if len(p.results) > 0 && !gateOnly {
-		t.Errorf("tck [%s]: no extension scenario ran: tck.WithIncludeTags or tck.WithExcludeTags, or "+
-			"a step or hook of the suite's own, left out every one", r.cfg.Name)
-	}
+	t.Errorf("tck [%s]: no extension scenario ran: tck.WithIncludeTags or tck.WithExcludeTags, or a "+
+		"step or hook of the suite's own, left out every one", r.cfg.Name)
 }
