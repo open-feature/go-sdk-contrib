@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/cucumber/godog"
+	messages "github.com/cucumber/messages/go/v34"
 	"github.com/open-feature/go-sdk/openfeature"
 )
 
@@ -107,17 +108,13 @@ func Run(t *testing.T, opts ...Option) {
 
 	t.Logf("tck [%s]: backend under test is %s; claimed capabilities %s",
 		cfg.Name, cfg.Control.Description(), formatCapabilities(caps.sorted()))
-	if len(cfg.ExcludeTags) > 0 {
-		t.Logf("tck [%s]: extension scenarios tagged %s are deselected and not run",
-			cfg.Name, strings.Join(cfg.ExcludeTags, ", "))
-	}
 
 	defer r.shutdown()
 
 	conformance := r.runPhase("conformance", func(t *testing.T, p *phase) {
 		// The adopter's steps and hooks are not registered here, so canonical
 		// steps bind to this package's definitions alone.
-		r.runFeatures(t, canonicalFeatures(), nil)
+		r.runFeatures(t, canonicalFeatures(), nil, nil)
 		r.checkCanonicalCoverage(t, p)
 	})
 	// At once, so that nothing the own tests do can lose it.
@@ -173,8 +170,8 @@ func (r *runner) runPhase(name string, run func(t *testing.T, p *phase)) *phase 
 }
 
 // runFeatures runs one set of feature files. extension registers the adopter's
-// steps, and is nil for the canonical set.
-func (r *runner) runFeatures(t *testing.T, features featureSet, extension func(*godog.ScenarioContext)) {
+// steps and exclude drops scenarios by tag; both are nil for the canonical set.
+func (r *runner) runFeatures(t *testing.T, features featureSet, extension func(*godog.ScenarioContext), exclude []string) {
 	status := godog.TestSuite{
 		Name:                r.cfg.Name,
 		ScenarioInitializer: r.initializeScenario(extension),
@@ -186,12 +183,11 @@ func (r *runner) runFeatures(t *testing.T, features featureSet, extension func(*
 			// no particular directory layout.
 			FS:    features.fsys,
 			Paths: features.paths,
-			// Excluded scenarios are dropped here as well as in the scenario
+			// Excluded scenarios are dropped here rather than in the scenario
 			// hook, because godog reports an undefined step before any hook
 			// runs: an excluded feature whose steps this suite never defines
-			// would otherwise fail. Canonical scenarios carry only capability
-			// tags, which no exclusion may name, so this cannot reach them.
-			Tags: excludeExpression(r.cfg.ExcludeTags),
+			// would otherwise fail. listExcluded lists them.
+			Tags: excludeExpression(exclude),
 			// Scenarios become subtests of t.
 			TestingT: t,
 			// Serial. See the doc comment of Run.
@@ -231,7 +227,8 @@ func (r *runner) runOwnTests(t *testing.T, p *phase) {
 		return
 	}
 
-	r.runFeatures(t, features, r.cfg.ExtensionSteps)
+	r.listExcluded(p, expected)
+	r.runFeatures(t, features, r.cfg.ExtensionSteps, r.cfg.ExcludeTags)
 	r.checkExtensionCoverage(t, p, expected)
 	r.checkSomethingRan(t, p)
 }
@@ -525,6 +522,25 @@ func isCanonicalScenario(sc *godog.Scenario) bool {
 func (r *runner) shutdown() {
 	if err := releaseProvider(r.cfg.domain()); err != nil {
 		r.t.Logf("tck [%s]: %v", r.cfg.Name, err)
+	}
+}
+
+// listExcluded records the extension scenarios an exclude tag drops as skipped,
+// with the tag, since godog never sees them.
+func (r *runner) listExcluded(p *phase, pickles []*godog.Scenario) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	for _, pickle := range pickles {
+		excluded := slices.ContainsFunc(pickle.Tags, func(tag *messages.PickleTag) bool {
+			return slices.Contains(r.cfg.ExcludeTags, tag.Name)
+		})
+		if reason, skip := r.adopterTagSkip(pickle); excluded && skip {
+			p.results = append(p.results, scenarioResult{
+				uri: pickle.Uri, name: pickle.Name,
+				outcome: outcomeSkipped, skip: skipReason{text: reason},
+			})
+		}
 	}
 }
 

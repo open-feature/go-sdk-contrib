@@ -1,6 +1,7 @@
 package tck
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/cucumber/godog"
@@ -83,5 +84,30 @@ func TestASelectionTheGateSkipsAllOfPasses(t *testing.T) {
 	output, err := runHelper(t, "TestHelperSelectionGatedSuite")
 	if err != nil || verdict(t, output, "own tests") != "passed" {
 		t.Errorf("own tests whose selection the gate skipped failed: %v\n%s", err, output)
+	}
+}
+
+func TestHelperExcludedUndefinedSuite(t *testing.T) {
+	onlyAsHelper(t)
+	inMemorySuite(t, vendorFeature(`
+  Scenario: kept
+    Given a vendor step that passes
+
+  @parked
+  Scenario: parked
+    Given a step nobody defined
+`), passingStep(), WithExcludeTags("@parked"))
+}
+
+// An excluded scenario is listed with its tag, and its undefined steps fail
+// nothing: it is not handed to godog at all.
+func TestAnExcludedScenarioIsListedAndNotRun(t *testing.T) {
+	output, err := runHelper(t, "TestHelperExcludedUndefinedSuite")
+	if err != nil || verdict(t, output, "own tests") != "passed" {
+		t.Fatalf("own tests failed: %v\n%s", err, output)
+	}
+	want := "skipped parked: extension scenario carries @parked, which tck.WithExcludeTags names"
+	if !strings.Contains(output, want) {
+		t.Errorf("want %q in:\n%s", want, output)
 	}
 }
