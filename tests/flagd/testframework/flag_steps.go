@@ -22,8 +22,6 @@ func InitializeFlagSteps(ctx *godog.ScenarioContext) {
 		withState1Arg((*TestState).assertReason))
 	ctx.Step(`^the error-code should be "([^"]*)"$`,
 		withState1Arg((*TestState).assertErrorCode))
-	ctx.Step(`^the flag should be part of the event payload$`,
-		withStateNoArgs((*TestState).assertFlagInEventPayload))
 	ctx.Step(`^the flag was modified$`,
 		withStateNoArgs((*TestState).modifyFlag))
 	ctx.Step(`^the variant should be "([^"]*)"$`,
@@ -231,12 +229,6 @@ func (s *TestState) assertErrorCode(ctx context.Context, expectedCode string) er
 	}
 
 	return nil
-}
-
-// assertFlagInEventPayload checks that the current flag is in the latest change event
-func (s *TestState) assertFlagInEventPayload(ctx context.Context) error {
-	// Use the improved channel-based implementation from event_steps.go
-	return s.assertFlagInChangeEvent(ctx)
 }
 
 // modifyFlag modifies the current flag (typically by calling testbed API)

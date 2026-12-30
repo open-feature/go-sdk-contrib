@@ -277,9 +277,12 @@ func (s *TestState) triggerTestbedConfiguration(providerType string) error {
 		case "syncpayload":
 			// disable-sync-metadata; enrichment must come from the sync payload
 			return container.StartFlagdWithConfig("sync-payload")
+		case "metadata":
+			// selector sources with flag set metadata
+			return container.StartFlagdWithConfig("metadata")
 		default:
 			// Most providers use default testbed configuration
-			// This includes: unavailable, syncpayload, metadata, target, etc.
+			// This includes: unavailable, target, etc.
 			return container.StartFlagdWithConfig("default")
 		}
 	}
