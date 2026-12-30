@@ -61,7 +61,7 @@ decoding doing it by accident.
 
 ## The tally
 
-Every scenario that runs passes on `flagd-testbed:v3.11.0`, and no known deviation is recorded.
+Every scenario that runs passes on `flagd-testbed:v3.13.0`, and no known deviation is recorded.
 
 On `flagd-testbed:v3.8.0` this suite failed between 3 and 41 scenarios at random: flagd reported ready
 before it served the flags, and this provider has no initialisation to block on.
