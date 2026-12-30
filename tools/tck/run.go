@@ -35,6 +35,12 @@ import (
 // Each scenario becomes a Go subtest, so failures point at a scenario by name
 // and -run selects one the usual way.
 //
+// The run fails unless every canonical scenario produced an outcome — see
+// checkCanonicalCoverage. A scenario the provider declines through
+// tck.WithCapabilities has produced one; a scenario filtered out of the run has
+// not, and a report describing a subset of the canonical set is not a
+// conformance result.
+//
 // Scenarios run serially, and that is enforced rather than merely preferred.
 // Backend state — which flags are seeded, whether the backend is reachable — is
 // global to the suite, so concurrent scenarios corrupt each other: one
@@ -117,6 +123,7 @@ func Run(t *testing.T, opts ...Option) {
 
 	r.reportSkips()
 	r.printTally(os.Stdout)
+	r.checkCanonicalCoverage()
 
 	if status != 0 && !t.Failed() {
 		t.Fatalf("tck [%s]: suite failed with exit status %d", cfg.Name, status)

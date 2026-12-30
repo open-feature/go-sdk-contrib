@@ -34,7 +34,8 @@ func runHelper(t *testing.T, name string, args ...string) (string, error) {
 // onlyAsHelper skips a helper test unless runHelper asked for it.
 func onlyAsHelper(t *testing.T) {
 	t.Helper()
-	if os.Getenv(helperVariable) != t.Name() {
+	// The variable may name one scenario of the helper, as -test.run does.
+	if asked, _, _ := strings.Cut(os.Getenv(helperVariable), "/"); asked != t.Name() {
 		t.Skip("run by runHelper")
 	}
 }
@@ -191,5 +192,40 @@ func TestASkipByAdopterTagNamesTheTag(t *testing.T) {
 		if !strings.Contains(output, want) {
 			t.Errorf("want %q in:\n%s", want, output)
 		}
+	}
+}
+
+// A run over part of the canonical set is not a conformance run.
+func TestARunSelectionThatLeavesCanonicalScenariosOutFails(t *testing.T) {
+	output, err := runHelper(t, "TestHelperGreenSuite/An_integer_flag_resolves_as_an_integer")
+	if err == nil {
+		t.Fatalf("a suite that ran one canonical scenario passed:\n%s", output)
+	}
+	if !strings.Contains(output, "canonical scenario(s) did not run") {
+		t.Errorf("the failure does not say the run was incomplete:\n%s", output)
+	}
+}
+
+func TestHelperHookSkippingSuite(t *testing.T) {
+	onlyAsHelper(t)
+	inMemorySuite(t, WithSteps(func(ctx *godog.ScenarioContext) {
+		ctx.Before(func(ctx context.Context, sc *godog.Scenario) (context.Context, error) {
+			if sc.Name == "An integer flag resolves as an integer" {
+				return ctx, godog.ErrSkip
+			}
+			return ctx, nil
+		})
+	}))
+}
+
+// Only the capability gate may skip a canonical scenario.
+func TestAHookThatSkipsACanonicalScenarioFailsTheRun(t *testing.T) {
+	output, err := runHelper(t, "TestHelperHookSkippingSuite")
+	if err == nil {
+		t.Fatalf("a suite whose own hook skipped a canonical scenario passed:\n%s", output)
+	}
+	want := "An integer flag resolves as an integer: 0 of 1 ran (1 skipped by something other than the capability gate)"
+	if !strings.Contains(output, want) {
+		t.Errorf("want %q in:\n%s", want, output)
 	}
 }

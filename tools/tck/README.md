@@ -45,7 +45,8 @@ func TestMyProviderConformance(t *testing.T) {
 ```
 
 Each scenario becomes a Go subtest, so `-run` selects one the usual way and a failure names a
-scenario. The canonical feature files and flag set arrive as an ordinary Go dependency, so
+scenario. A run that leaves canonical scenarios out fails as incomplete, because it is not a
+conformance result. The canonical feature files and flag set arrive as an ordinary Go dependency, so
 **adopting this module needs no git submodule** — see [The spec module](#the-spec-module).
 Configuration is functional options rather than a struct, and a missing or contradictory one is
 reported by name before anything starts.
