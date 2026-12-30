@@ -3,6 +3,7 @@ package tck
 import (
 	"context"
 	"fmt"
+	"os"
 	"strings"
 	"testing"
 
@@ -93,5 +94,60 @@ func TestTheGateAppliesToOwnTests(t *testing.T) {
 	_, passed, _, skipped := tally(t, output, "own tests")
 	if passed != 1 || skipped != 1 || !strings.Contains(output, "skipped unclaimed: not claimed: @stale") {
 		t.Errorf("want the claimed scenario run and the other skipped as not claimed:\n%s", output)
+	}
+}
+
+func TestHelperNamelessSuite(t *testing.T) {
+	onlyAsHelper(t)
+	inMemorySuite(t, WithName(""))
+}
+
+// Where there is no result, a line of its own says so with the reason, which
+// make tck repeats in its summary.
+func TestNoResultIsPrintedWithItsReason(t *testing.T) {
+	for _, tc := range []struct{ helper, want string }{
+		{"TestHelperNoBackendSuite", "\ntck [helper]: no result: the backend did not start: "},
+		{"TestHelperReservedTagSuite", "\ntck [helper]: no result: a run-integrity check failed: "},
+		{"TestHelperChangedAssetsSuite", "\ntck [helper]: no result: a run-integrity check failed: "},
+		{"TestHelperNamelessSuite", "\ntck: no result: invalid configuration: tck.WithName is required"},
+	} {
+		t.Run(tc.helper, func(t *testing.T) {
+			output, err := runHelper(t, tc.helper)
+			if err == nil || !strings.Contains(output, tc.want) {
+				t.Errorf("want a line starting %q: %v\n%s", tc.want, err, output)
+			}
+		})
+	}
+}
+
+// unfinishedLineControl leaves a line without a newline just before the results
+// are printed, as a provider's own log can.
+type unfinishedLineControl struct{ plainMemoryControl }
+
+func (c unfinishedLineControl) Description() string {
+	fmt.Fprint(os.Stderr, "an unfinished log line")
+	return c.plainMemoryControl.Description()
+}
+
+func TestHelperUnfinishedLineSuite(t *testing.T) {
+	onlyAsHelper(t)
+	inMemorySuite(t, WithControl(unfinishedLineControl{}))
+}
+
+// A verdict that shares its line with somebody's log is lost to whatever reads
+// lines from their start.
+func TestTheResultStartsOnALineOfItsOwn(t *testing.T) {
+	output, err := runHelper(t, "TestHelperUnfinishedLineSuite")
+	if err != nil {
+		t.Fatalf("the helper suite failed: %v\n%s", err, output)
+	}
+	if !strings.Contains(output, "\ntck [helper]: claimed: ") {
+		t.Errorf("the result block starts in the middle of a line:\n%s", output)
+	}
+
+	var own strings.Builder
+	(&runner{cfg: config{Name: "x"}}).printOwnTests(&own, nil)
+	if !strings.HasPrefix(own.String(), "\n") {
+		t.Errorf("the own tests block does not start with a newline: %q", own.String())
 	}
 }

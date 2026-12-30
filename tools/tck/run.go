@@ -56,29 +56,35 @@ import (
 func Run(t *testing.T, opts ...Option) {
 	t.Helper()
 
+	// Options only fill the configuration, so it can be read first: what follows
+	// names the suite where it gives no result.
+	cfg := newConfig(opts)
+	none := func(format string, args ...any) {
+		t.Helper()
+		noResult(t, cfg.Name, fmt.Sprintf(format, args...))
+	}
+
 	// In force where the scenarios execute rather than only in this module's
 	// own tests, which is why it is here and not in a _test.go file. See
 	// canonicalAssetsDigest.
 	if err := checkAssets(); err != nil {
-		t.Fatalf("tck: no result, a run-integrity check failed: %v", err)
+		none("a run-integrity check failed: %v", err)
 	}
 	if err := checkGodog(); err != nil {
-		t.Fatalf("tck: no result, a run-integrity check failed: %v", err)
+		none("a run-integrity check failed: %v", err)
 	}
 
-	cfg := newConfig(opts)
-
 	if err := cfg.validate(); err != nil {
-		t.Fatalf("tck: invalid configuration:\n%v", err)
+		none("invalid configuration:\n%v", err)
 	}
 
 	caps, err := newCapabilitySet(cfg.Capabilities)
 	if err != nil {
-		t.Fatalf("tck: invalid configuration:\n%v", err)
+		none("invalid configuration:\n%v", err)
 	}
 
 	if err := checkCollectedTags(cfg); err != nil {
-		t.Fatalf("tck [%s]: no result, a run-integrity check failed:\n%v", cfg.Name, err)
+		none("a run-integrity check failed:\n%v", err)
 	}
 
 	if cfg.compose != nil {
@@ -86,7 +92,7 @@ func Run(t *testing.T, opts ...Option) {
 		// the last one. See WithComposeFile for why it is never restarted.
 		endpoint, control, stop, err := startCompose(context.Background(), cfg.compose)
 		if err != nil {
-			t.Fatalf("tck [%s]: no result, the backend did not start: %v", cfg.Name, err)
+			none("the backend did not start: %v", err)
 		}
 		t.Cleanup(stop)
 
@@ -210,6 +216,20 @@ func (r *runner) runOwnTests(t *testing.T, p *phase) {
 	r.runFeatures(t, features, r.cfg.ExtensionSteps)
 	r.checkExtensionCoverage(t, p, expected)
 	r.checkSomethingRan(t, p)
+}
+
+// noResult fails a run that has no result. The reason is also printed to
+// standard output, on a line of its own, where make tck picks it up for its
+// summary.
+func noResult(t *testing.T, name, reason string) {
+	t.Helper()
+
+	label := "tck"
+	if name != "" {
+		label = fmt.Sprintf("tck [%s]", name)
+	}
+	fmt.Printf("\n%s: no result: %s\n", label, strings.Join(strings.Fields(reason), " "))
+	t.Fatalf("%s: no result, %s", label, reason)
 }
 
 // runner holds everything that outlives a single scenario.

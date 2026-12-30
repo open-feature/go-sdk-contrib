@@ -183,7 +183,10 @@ func (r *runner) printConformance(out io.Writer, conformance *phase) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
+	// A newline first, here and for the own tests: a provider's unfinished log
+	// line would otherwise swallow the start of the block.
 	var report strings.Builder
+	report.WriteString("\n")
 	r.writeContext(&report, conformance.results)
 	r.writeResult(&report, conformance)
 	_, _ = io.WriteString(out, report.String())
@@ -196,6 +199,7 @@ func (r *runner) printOwnTests(out io.Writer, own *phase) {
 	defer r.mu.Unlock()
 
 	var report strings.Builder
+	report.WriteString("\n")
 	if own == nil {
 		fmt.Fprintf(&report, "tck [%s]: own tests: none\n", r.cfg.Name)
 	} else {
