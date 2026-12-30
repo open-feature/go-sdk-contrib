@@ -187,9 +187,9 @@ func (s *scenarioState) recorder(eventType openfeature.EventType) (*eventRecorde
 // teardown detaches every handler this scenario registered, replaces the
 // provider under test with the no-op one, and frees what a step left running.
 //
-// Replacing the provider is what makes the SDK shut it down, before the next
-// scenario resets the backend under it. It is done whether or not registration
-// succeeded, since a provider that failed to become ready is registered too. For
+// Replacing the provider is what makes the SDK start shutting it down. The SDK
+// does that on its own goroutine, so the Shutdown may still be running when the
+// next scenario begins. It is done whether or not registration succeeded, since a provider that failed to become ready is registered too. For
 // a provider a lifecycle step already shut down, this Shutdown is a second call.
 func (s *scenarioState) teardown() error {
 	if s.client != nil {

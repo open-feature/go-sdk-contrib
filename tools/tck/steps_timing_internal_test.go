@@ -128,8 +128,8 @@ func TestAClientStateThatNeverComesFails(t *testing.T) {
 	}
 }
 
-// Appendix F: the provider is replaced at the end of its scenario, so that it is
-// shut down before the next scenario resets the backend under it.
+// Appendix F: the provider is replaced at the end of its scenario, so that its
+// shutdown is started there and not by the next scenario's registration.
 func TestTheProviderIsReplacedAtTheEndOfItsScenario(t *testing.T) {
 	cfg := newConfig([]Option{
 		WithName(t.Name()),
