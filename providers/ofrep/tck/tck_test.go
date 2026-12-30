@@ -85,9 +85,6 @@ func TestOFREPConformance(t *testing.T) {
 		//     honoured -- an unreachable host yields a GENERAL resolution error
 		//     and the code default -- but the state half cannot be, so these
 		//     are withheld rather than half-met.
-		//   tck.LargeIntegers -- large-integer-flag is absent from
-		//     flagd-testbed, so nothing about this provider can be established
-		//     (open-feature/flagd-testbed#392).
 		//
 		// Of the declared ones, tck.DisabledFlags is worth naming: each typed
 		// resolver in internal/evaluate/flags.go checks the DISABLED reason
@@ -103,6 +100,7 @@ func TestOFREPConformance(t *testing.T) {
 			tck.StandardReasons,
 			tck.StringTyping,
 			tck.FullyTypedValues,
+			tck.LargeIntegers,
 		),
 
 		// The provider has no initialisation to wait for, so this bounds the

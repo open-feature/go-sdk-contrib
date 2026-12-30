@@ -45,13 +45,10 @@ carries the short form beside the declaration.
 | `@events` | no | No `EventChannel`; the provider can never publish a provider event. |
 | `@configuration-change`, `@stale` | no | Follow from `@events`. Values do change on the next evaluation; nothing signals that they did. |
 | `@lifecycle`, `@unavailable` | no | Nothing to initialise or shut down, so `lifecycle.feature` would assert SDK behaviour: the SDK synthesises `PROVIDER_READY` for a provider with no `StateHandler`, even against a backend that does not exist. |
-| `@large-integers` | no | Not a provider property: `large-integer-flag` is absent from `flagd-testbed`, so nothing can be established — [flagd-testbed#392][testbed-392]. |
+| `@large-integers` | yes | The value arrives as a JSON number decoded into `float64`, which holds 2^53 - 1 exactly, so `ResolveInt` returns it unchanged. |
 
-The two rows turning on a *backend* gap rather than a provider property follow [Appendix F's first
-rule for declaring][appendix-f-rules], where the unit is the scenario and not the tag:
-`@numeric-coercion` has three scenarios and the testbed can answer two, `@large-integers` has one and
-it cannot be asked at all. The withheld capabilities skip 9 of the 65 canonical scenarios; the
-remaining **56 run**, which is the part that catches cross-language disagreements.
+The withheld capabilities skip 8 of the 65 canonical scenarios; the remaining **57 run**, which is
+the part that catches cross-language disagreements.
 
 **`@disabled-flags` was expected to be impossible here.** The capability is gated because a disabled
 flag's resolution depends on where the caller's default is substituted, and OFREP is the clearest
@@ -83,4 +80,3 @@ fail *consistently*, and re-run before concluding.
 [testbed-394]: https://github.com/open-feature/flagd-testbed/pull/394
 
 [appendix-f-ci]: https://github.com/open-feature/spec/blob/main/specification/appendix-f-provider-conformance.md#running-the-suite-in-ci
-[appendix-f-rules]: https://github.com/open-feature/spec/blob/main/specification/appendix-f-provider-conformance.md#rules-for-declaring
