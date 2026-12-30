@@ -349,8 +349,10 @@ go test -tags=tck -timeout=20m -v ./...  # equivalently, from inside a conforman
 **Keep the `-v`.** Over a package list such as `./...`, `go test` discards all output of a package that
 passes, so without it a green run shows nothing: no result, no claims, no skips.
 
-`make tck` is `go test -count=1 -timeout=20m -tags=tck ./...` over the conformance modules — the
-modules named `tck` under a component directory. `make e2e` is the same sweep over the other modules
+`make tck` is `go test -v -count=1 -timeout=20m -tags=tck ./...` over the conformance modules — the
+modules named `tck` under a component directory. It cuts log lines at `TCK_LINE_LIMIT` bytes (2000),
+repeats every suite's result lines at the end, and adds them to the job summary in GitHub Actions; it
+fails when any suite fails. `make e2e` is the same sweep over the other modules
 under `-tags=e2e`, and then those same conformance modules again under `-tags=tck` with an empty
 `-run` pattern, which builds them and runs nothing. The two targets are the two halves of one
 partition of the module list, and **the directory is the whole of the selector**.
