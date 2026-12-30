@@ -389,6 +389,9 @@ func noExceptionShouldHaveBeenThrown(ctx context.Context) error {
 				"during its own startup or shutdown, where an unhandled failure is least welcome",
 				call.operation, call.panicValue, call.operation)
 		}
+		if call.err != nil && call.operation == lifecycleShutdown {
+			return fmt.Errorf("the provider's Shutdown returned an error: %v", call.err)
+		}
 		if call.err != nil {
 			return fmt.Errorf("the provider's %s returned an error: %v. After a shutdown a provider "+
 				"reverts to its uninitialised state (requirement 2.5.2), so initialising it again "+

@@ -67,11 +67,9 @@ type lifecycleCall struct {
 	operation string
 	duration  time.Duration
 
-	// err is what Init returned. Shutdown returns nothing, so for it this is
-	// always nil. Unlike an evaluation's error this one does count as the
-	// thrown exception the feature files forbid: a provider that cannot be
-	// initialised again after a shutdown has not reverted to its uninitialised
-	// state.
+	// err is what Init, InitWithContext or ShutdownWithContext returned; plain
+	// Shutdown returns nothing. Unlike an evaluation's error this one does count
+	// as the thrown exception the feature files forbid.
 	err error
 
 	// panicked records that the call panicked, which is the Go analogue of the

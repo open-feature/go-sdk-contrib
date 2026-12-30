@@ -102,3 +102,65 @@ func TestAControlOverOneFlagSetRefusesTheConfigurationStep(t *testing.T) {
 		t.Errorf("the error offers a capability fix that does not apply: %v", err)
 	}
 }
+
+// contextAwareProvider records how the lifecycle steps call it.
+type contextAwareProvider struct {
+	openfeature.NoopProvider
+	mu           sync.Mutex
+	initContext  []openfeature.EvaluationContext
+	deadlines    int
+	shutdownFail error
+}
+
+func (p *contextAwareProvider) Init(openfeature.EvaluationContext) error { return nil }
+func (p *contextAwareProvider) Shutdown()                                {}
+
+func (p *contextAwareProvider) InitWithContext(ctx context.Context, evalCtx openfeature.EvaluationContext) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.initContext = append(p.initContext, evalCtx)
+	if _, ok := ctx.Deadline(); ok {
+		p.deadlines++
+	}
+	return nil
+}
+
+func (p *contextAwareProvider) ShutdownWithContext(context.Context) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.shutdownFail
+}
+
+// The lifecycle steps call a provider the way the SDK does: the context-aware
+// methods where it has them, with the scenario's evaluation context.
+func TestTheLifecycleStepsUseTheContextAwareMethods(t *testing.T) {
+	provider := &contextAwareProvider{shutdownFail: errors.New("the connection would not close")}
+	cfg := newConfig([]Option{WithName(t.Name())})
+	state := newScenarioState(cfg)
+	state.provider = provider
+	ctx := withState(context.Background(), state)
+
+	if err := aContextContainingATargetingKey(ctx, "user-1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := theProviderIsInitializedAgain(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if len(provider.initContext) != 1 {
+		t.Fatalf("InitWithContext was called %d times, want once", len(provider.initContext))
+	}
+	if key := provider.initContext[0].TargetingKey(); key != "user-1" {
+		t.Errorf("Init got targeting key %q, want the scenario's context", key)
+	}
+	if provider.deadlines != 1 {
+		t.Error("Init got a context without a deadline")
+	}
+
+	if err := theProviderIsShutDown(ctx); err != nil {
+		t.Fatal(err)
+	}
+	err := noExceptionShouldHaveBeenThrown(ctx)
+	if err == nil || !strings.Contains(err.Error(), "the connection would not close") {
+		t.Errorf("the error from ShutdownWithContext is not reported: %v", err)
+	}
+}

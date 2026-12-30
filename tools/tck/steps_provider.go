@@ -172,7 +172,8 @@ func theProviderMetadataNameShouldNotBeEmpty(ctx context.Context) error {
 	return nil
 }
 
-// theProviderIsShutDown calls the provider's own Shutdown, directly.
+// theProviderIsShutDown calls the provider's own Shutdown, directly —
+// ShutdownWithContext where it has one, as the SDK does.
 //
 // Directly, and not by replacing it in the SDK: replacing a provider tests the
 // SDK's bookkeeping as much as the provider's shutdown, and Appendix B already
@@ -199,9 +200,16 @@ func theProviderIsShutDown(ctx context.Context) error {
 		return nil
 	}
 
-	call, err := callStateHandler(lifecycleShutdown, state.cfg.readyTimeout(), func() error {
-		handler.Shutdown()
-		return nil
+	timeout := state.cfg.readyTimeout()
+	call, err := callStateHandler(lifecycleShutdown, timeout, func() error {
+		aware, ok := provider.(openfeature.ContextAwareStateHandler)
+		if !ok {
+			handler.Shutdown()
+			return nil
+		}
+		bounded, cancel := context.WithTimeout(ctx, timeout)
+		defer cancel()
+		return aware.ShutdownWithContext(bounded)
 	})
 	if err != nil {
 		return err
@@ -211,7 +219,8 @@ func theProviderIsShutDown(ctx context.Context) error {
 }
 
 // theProviderIsInitializedAgain calls the provider's own Init, directly, on the
-// instance the scenario shut down.
+// instance the scenario shut down, with the scenario's evaluation context —
+// InitWithContext where it has one, as the SDK does.
 //
 // The same instance is the point: requirement 2.5.2's only observable proof is
 // that a shut-down provider can be initialised again and then serves flags.
@@ -239,8 +248,16 @@ func theProviderIsInitializedAgain(ctx context.Context) error {
 		return nil
 	}
 
-	call, err := callStateHandler(lifecycleInit, state.cfg.readyTimeout(), func() error {
-		return handler.Init(openfeature.EvaluationContext{})
+	timeout := state.cfg.readyTimeout()
+	evalCtx := state.evalContext
+	call, err := callStateHandler(lifecycleInit, timeout, func() error {
+		aware, ok := provider.(openfeature.ContextAwareStateHandler)
+		if !ok {
+			return handler.Init(evalCtx)
+		}
+		bounded, cancel := context.WithTimeout(ctx, timeout)
+		defer cancel()
+		return aware.InitWithContext(bounded, evalCtx)
 	})
 	if err != nil {
 		return err
