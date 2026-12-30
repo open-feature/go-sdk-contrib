@@ -32,7 +32,7 @@ const ReportDirEnv = "TCK_REPORT_DIR"
 // produces. See specification/assets/provider-tck/report/.
 const reportSchemaVersion = "1"
 
-// Report is one run of the suite against one provider in one configuration.
+// conformanceReport is one run of the suite against one provider in one configuration.
 //
 // It is an envelope. It identifies what was tested and what the provider
 // claims, and it points at the results; it does not contain them. The results
@@ -45,14 +45,14 @@ const reportSchemaVersion = "1"
 // repository; this type is deliberately a transcription of it rather than a
 // convenient Go representation, because the point of the format is that four
 // languages emit the same thing.
-type Report struct {
+type conformanceReport struct {
 	SchemaVersion string            `json:"schemaVersion"`
-	Provider      ReportProvider    `json:"provider"`
-	SDK           ReportSDK         `json:"sdk"`
-	TCK           ReportTCK         `json:"tck"`
-	Backend       ReportBackend     `json:"backend"`
-	Declaration   ReportDeclaration `json:"declaration"`
-	Verdict       ReportVerdict     `json:"verdict"`
+	Provider      reportProvider    `json:"provider"`
+	SDK           reportSDK         `json:"sdk"`
+	TCK           reportTCK         `json:"tck"`
+	Backend       reportBackend     `json:"backend"`
+	Declaration   reportDeclaration `json:"declaration"`
+	Verdict       reportVerdict     `json:"verdict"`
 
 	// KnownDeviations are the defects the provider author acknowledges, from
 	// tck.WithKnownDeviations. Each names the unclaimed capability or the
@@ -63,29 +63,29 @@ type Report struct {
 	// having no known gaps.
 	KnownDeviations []KnownDeviation `json:"knownDeviations,omitempty"`
 
-	Results ReportResults `json:"results"`
+	Results reportResults `json:"results"`
 }
 
-type ReportProvider struct {
+type reportProvider struct {
 	Name          string `json:"name"`
 	Version       string `json:"version,omitempty"`
 	Language      string `json:"language"`
 	Configuration string `json:"configuration,omitempty"`
 }
 
-type ReportSDK struct {
+type reportSDK struct {
 	Name    string `json:"name"`
 	Version string `json:"version"`
 }
 
-type ReportTCK struct {
+type reportTCK struct {
 	Implementation string `json:"implementation"`
 	Version        string `json:"version"`
 	SpecRevision   string `json:"specRevision"`
 	SpecRelease    string `json:"specRelease,omitempty"`
 }
 
-// ReportBackend is what the provider was pointed at, and how the suite drove
+// reportBackend is what the provider was pointed at, and how the suite drove
 // it.
 //
 // Always emitted, and the schema requires it: a provider with no backend still
@@ -94,7 +94,7 @@ type ReportTCK struct {
 // results are worth. The old shape made the block omissible, which made the one
 // value most worth knowing -- in-process, the case the enum exists for -- the
 // one that could never appear.
-type ReportBackend struct {
+type reportBackend struct {
 	// Description is free text for a person, as the control reports itself.
 	Description string `json:"description,omitempty"`
 
@@ -104,12 +104,12 @@ type ReportBackend struct {
 	BackendType BackendType `json:"backendType"`
 }
 
-// ReportDeclaration is the capability set the provider claims.
+// reportDeclaration is the capability set the provider claims.
 //
 // An input to reading the results rather than a summary of them: each
 // capability here was tested, since a claim nothing can test is refused before
 // the run, and the results say why a scenario was skipped.
-type ReportDeclaration struct {
+type reportDeclaration struct {
 	// Declared is every capability this configuration claims, as Gherkin tags
 	// including the leading at-sign. A canonical scenario tagged with anything
 	// absent from this list is skipped in the results.
@@ -119,9 +119,9 @@ type ReportDeclaration struct {
 	Declared []string `json:"declared"`
 }
 
-// ReportVerdict is the two results of the run, "passed" or "failed", as the test
+// reportVerdict is the two results of the run, "passed" or "failed", as the test
 // command decided them.
-type ReportVerdict struct {
+type reportVerdict struct {
 	Conformance string `json:"conformance"`
 	// OwnTests is present when the suite configures extension feature files with
 	// WithFeatures, even if none loads or none is found, and left out otherwise:
@@ -129,13 +129,13 @@ type ReportVerdict struct {
 	OwnTests string `json:"ownTests,omitempty"`
 }
 
-// ReportResults says where the executed results live and in what format.
+// reportResults says where the executed results live and in what format.
 //
 // Referenced rather than inlined because a Messages stream carries the feature
 // sources and so is far larger than this envelope, and because a consumer
 // deciding whether it cares about a report should not have to fetch a whole run
 // to find out.
-type ReportResults struct {
+type reportResults struct {
 	Format string `json:"format"`
 	// FormatVersion is the Cucumber Messages release these results were
 	// produced against.
@@ -159,41 +159,41 @@ type ReportResults struct {
 
 // buildReport assembles the envelope around a results payload already written.
 // own is nil when the suite configures no extension feature files.
-func (r *runner) buildReport(location, digest string, conformance, own *phase) Report {
+func (r *runner) buildReport(location, digest string, conformance, own *phase) conformanceReport {
 	declared := r.caps.sorted()
 	tags := make([]string, 0, len(declared))
 	for _, capability := range declared {
 		tags = append(tags, capability.Tag())
 	}
 
-	verdict := ReportVerdict{Conformance: verdictOf(conformance.passed)}
+	verdict := reportVerdict{Conformance: verdictOf(conformance.passed)}
 	if own != nil {
 		verdict.OwnTests = verdictOf(own.passed)
 	}
 	deviations, _ := r.splitDeviations(conformance.results)
 
-	return Report{
+	return conformanceReport{
 		SchemaVersion: reportSchemaVersion,
-		Provider: ReportProvider{
+		Provider: reportProvider{
 			Name:          r.observedProviderName(),
 			Language:      "go",
 			Configuration: r.cfg.Name,
 		},
-		SDK: ReportSDK{Name: goSDKModule, Version: moduleVersion(goSDKModule)},
-		TCK: ReportTCK{
+		SDK: reportSDK{Name: goSDKModule, Version: moduleVersion(goSDKModule)},
+		TCK: reportTCK{
 			Implementation: tckImplementation,
 			Version:        tckVersion(),
 			SpecRevision:   SpecRevision,
 			SpecRelease:    SpecRelease,
 		},
-		Backend: ReportBackend{
+		Backend: reportBackend{
 			Description: r.cfg.Control.Description(),
 			BackendType: backendTypeOf(r.cfg.Control),
 		},
-		Declaration:     ReportDeclaration{Declared: tags},
+		Declaration:     reportDeclaration{Declared: tags},
 		Verdict:         verdict,
 		KnownDeviations: deviations,
-		Results: ReportResults{
+		Results: reportResults{
 			Format:        resultsFormatCucumberMessages,
 			FormatVersion: messagesProtocolVersion(),
 			Location:      location,

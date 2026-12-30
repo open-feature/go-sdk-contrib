@@ -10,3 +10,9 @@ var InMemoryCapabilities = inMemoryCapabilities
 var InMemoryBackend = inMemoryBackend
 
 var ValidateReport = validateReport
+
+// The external self-tests read reports as a consumer would, which needs the
+// types, unexported because no public function uses them.
+type Report = conformanceReport
+
+const SpecModulePath = specModulePath

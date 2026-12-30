@@ -210,14 +210,14 @@ func TestHelperCallerFailedBeforeRunSuite(t *testing.T) {
 }
 
 // helperReport reads the report a suite named "helper" left.
-func helperReport(t *testing.T, dir, output string) (Report, string) {
+func helperReport(t *testing.T, dir, output string) (conformanceReport, string) {
 	t.Helper()
 	data, err := os.ReadFile(filepath.Join(dir, "helper.json"))
 	if err != nil {
 		t.Fatalf("no report: %v\n%s", err, output)
 	}
 	validateReport(t, data)
-	var report Report
+	var report conformanceReport
 	if err := json.Unmarshal(data, &report); err != nil {
 		t.Fatalf("the report is not JSON: %v", err)
 	}

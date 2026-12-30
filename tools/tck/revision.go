@@ -18,5 +18,5 @@ const (
 	SpecRelease  = "specification/assets/provider-tck/v0.1.0"
 )
 
-// SpecModulePath is the module the conformance assets come from.
-const SpecModulePath = "github.com/open-feature/spec/specification/assets/provider-tck"
+// specModulePath is the module the conformance assets come from.
+const specModulePath = "github.com/open-feature/spec/specification/assets/provider-tck"
