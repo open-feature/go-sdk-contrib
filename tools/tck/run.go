@@ -127,6 +127,7 @@ func Run(t *testing.T, opts ...Option) {
 
 	r.reportSkips()
 	r.printTally(os.Stdout)
+	r.checkHiddenFailures()
 	r.checkCanonicalCoverage()
 
 	if status != 0 && !t.Failed() {

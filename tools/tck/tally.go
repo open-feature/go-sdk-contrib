@@ -32,6 +32,10 @@ type scenarioResult struct {
 
 	// skip says why a skipped scenario was skipped.
 	skip skipReason
+
+	// hidden marks a failed scenario that godog does not count as failed, so
+	// the run has to be failed for it here.
+	hidden bool
 }
 
 // skipReason is why the suite refused a scenario. byGate marks the capability
@@ -46,6 +50,11 @@ type skipReason struct {
 // skip can be seen.
 type stepTrace struct {
 	failed, skipped bool
+
+	// reported is set once godog holds an error of this scenario that fails
+	// the run, and at is the scenario's place in the results, counted from 1.
+	reported bool
+	at       int
 }
 
 func (t *stepTrace) afterStep(
@@ -62,16 +71,27 @@ func (t *stepTrace) afterStep(
 }
 
 // recordResult notes the outcome of a scenario. It is registered as the last
-// after-scenario hook, so that an error from any other hook counts.
+// after-scenario hook, so that it sees what every other hook did.
+//
+// A failure stays one. godog treats a scenario as skipped, and the run as
+// green, once ErrSkip is among its errors, even one a hook added to a failing
+// step; and it can run the after-scenario hooks a second time for such a
+// scenario. So a scenario keeps one result, and a failure godog does not report
+// is marked for Run to report.
 func (r *runner) recordResult(trace *stepTrace) godog.AfterScenarioHook {
 	return func(ctx context.Context, sc *godog.Scenario, err error) (context.Context, error) {
 		r.mu.Lock()
 		defer r.mu.Unlock()
 
+		fails := err != nil && !errors.Is(err, godog.ErrSkip)
+		trace.reported = trace.reported || fails
+		trace.failed = trace.failed || fails
+
 		result := scenarioResult{uri: sc.Uri, name: sc.Name}
 		switch {
-		case trace.failed || (err != nil && !errors.Is(err, godog.ErrSkip)):
+		case trace.failed:
 			result.outcome = outcomeFailed
+			result.hidden = !trace.reported
 		case trace.skipped || errors.Is(err, godog.ErrSkip):
 			result.outcome = outcomeSkipped
 			reason, recorded := r.skipReasons[sc.Id]
@@ -80,8 +100,29 @@ func (r *runner) recordResult(trace *stepTrace) godog.AfterScenarioHook {
 			}
 			result.skip = reason
 		}
-		r.results = append(r.results, result)
+
+		if trace.at == 0 {
+			r.results = append(r.results, result)
+			trace.at = len(r.results)
+		} else {
+			r.results[trace.at-1] = result
+		}
 		return ctx, nil
+	}
+}
+
+// checkHiddenFailures fails the run for every scenario that failed without
+// godog counting it.
+func (r *runner) checkHiddenFailures() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	for _, result := range r.results {
+		if result.hidden {
+			r.t.Errorf("tck [%s]: %q failed, although godog counts it as passed or skipped: a step "+
+				"or hook answered the failure with godog.ErrSkip. A failure stays a failure",
+				r.cfg.Name, result.name)
+		}
 	}
 }
 
