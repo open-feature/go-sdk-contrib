@@ -9,7 +9,7 @@ import (
 )
 
 // The schema a report has to satisfy, copied unchanged from open-feature/spec at
-// 63b70f6b (spec#425), path
+// 9cf0ebe0 (spec#425), path
 // specification/assets/provider-tck/report/conformance-report.schema.json.
 //
 // Vendored because no release of the assets module holds it yet: v0.1.0, which

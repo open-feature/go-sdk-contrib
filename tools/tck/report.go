@@ -121,8 +121,8 @@ type ReportDeclaration struct {
 type ReportVerdict struct {
 	Conformance string `json:"conformance"`
 	// OwnTests is present when the suite configures extension feature files with
-	// WithFeatures, even if none of them loads, and left out otherwise: steps
-	// alone test nothing.
+	// WithFeatures, even if none loads or none is found, and left out otherwise:
+	// steps alone test nothing.
 	OwnTests string `json:"ownTests,omitempty"`
 }
 

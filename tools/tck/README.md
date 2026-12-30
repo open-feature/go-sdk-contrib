@@ -548,8 +548,8 @@ whether it cares about a report should not have to fetch a whole run to find out
 covers the payload byte for byte.
 
 `verdict` holds the [two results](#when-a-run-passes) as the test command reached them: `conformance`,
-and `ownTests` when the suite configures extension feature files, even if none of them loads; steps
-alone test nothing, so then it is left out. They are stated because the results cannot always show
+and `ownTests` when the suite configures extension feature files, even if none loads or none is
+found; steps alone test nothing, so then it is left out. They are stated because the results cannot always show
 them: an extension file that does not load leaves no scenario behind.
 `knownDeviations` carries each current entry with the `capability` or the `scenario` it names; an
 outdated one is left out.
