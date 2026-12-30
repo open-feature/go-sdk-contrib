@@ -65,7 +65,7 @@ func TestAHookCannotTurnAFailureIntoAGreenRun(t *testing.T) {
 	} {
 		t.Run(helper, func(t *testing.T) {
 			output, err := runHelper(t, helper)
-			if _, _, failed, _ := tally(t, output); failed != 1 {
+			if _, _, failed, _ := tally(t, output, "own tests"); failed != 1 {
 				t.Errorf("the tally counts %d failed scenarios, want 1", failed)
 			}
 			if err == nil {

@@ -1240,7 +1240,7 @@ func TestAnInexpressibleCapabilitySkipsWithItsOwnReason(t *testing.T) {
 	if !strings.Contains(hookErr.Error(), reason) {
 		t.Errorf("the skip reason does not say the SDK cannot ask the question: %v", hookErr)
 	}
-	if strings.Contains(hookErr.Error(), "this provider does not declare") {
+	if strings.Contains(hookErr.Error(), "this provider does not claim") {
 		t.Errorf("the skip reason blames the provider for a property of the SDK: %v", hookErr)
 	}
 

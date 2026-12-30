@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"testing"
 
 	"github.com/cucumber/godog"
 )
@@ -94,32 +95,33 @@ func (r *runner) recordResult(trace *stepTrace) godog.AfterScenarioHook {
 			result.hidden = !trace.reported
 		case trace.skipped || errors.Is(err, godog.ErrSkip):
 			result.outcome = outcomeSkipped
-			reason, recorded := r.skipReasons[sc.Id]
+			reason, recorded := r.current().skipReasons[sc.Id]
 			if !recorded {
 				reason.text = "skipped by a step or hook of the suite's own"
 			}
 			result.skip = reason
 		}
 
+		current := r.current()
 		if trace.at == 0 {
-			r.results = append(r.results, result)
-			trace.at = len(r.results)
+			current.results = append(current.results, result)
+			trace.at = len(current.results)
 		} else {
-			r.results[trace.at-1] = result
+			current.results[trace.at-1] = result
 		}
 		return ctx, nil
 	}
 }
 
-// checkHiddenFailures fails the run for every scenario that failed without
+// checkHiddenFailures fails the phase for every scenario that failed without
 // godog counting it.
-func (r *runner) checkHiddenFailures() {
+func (r *runner) checkHiddenFailures(t *testing.T) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
-	for _, result := range r.results {
+	for _, result := range r.current().results {
 		if result.hidden {
-			r.t.Errorf("tck [%s]: %q failed, although godog counts it as passed or skipped: a step "+
+			t.Errorf("tck [%s]: %q failed, although godog counts it as passed or skipped: a step "+
 				"or hook answered the failure with godog.ErrSkip. A failure stays a failure",
 				r.cfg.Name, result.name)
 		}
@@ -131,27 +133,47 @@ func (r *runner) checkHiddenFailures() {
 func (r *runner) noteSkip(scenarioID string, reason skipReason) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.skipReasons == nil {
-		r.skipReasons = map[string]skipReason{}
+	current := r.current()
+	if current.skipReasons == nil {
+		current.skipReasons = map[string]skipReason{}
 	}
-	r.skipReasons[scenarioID] = reason
+	current.skipReasons[scenarioID] = reason
 }
 
-// printTally writes how many scenarios passed, failed and were skipped, and why
-// each skipped one was.
+// printResults writes the two results, each with its tally and the reason for
+// each scenario it skipped.
 //
 // To standard output rather than to the test log, which a passing test shows
 // only under -v. go test run over a list of packages still hides all output of
 // a package that passes.
-func (r *runner) printTally(out io.Writer) {
+func (r *runner) printResults(out io.Writer, conformance, own *phase) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+
+	var report strings.Builder
+	r.writeResult(&report, conformance)
+	if own == nil {
+		fmt.Fprintf(&report, "tck [%s]: own tests: none\n", r.cfg.Name)
+	} else {
+		r.writeResult(&report, own)
+	}
+	_, _ = io.WriteString(out, report.String())
+}
+
+func (r *runner) writeResult(report *strings.Builder, p *phase) {
+	verdict := "failed"
+	switch {
+	case !p.ran:
+		verdict = "no result"
+	case p.passed:
+		verdict = "passed"
+	}
 
 	counts := map[scenarioOutcome]int{}
 	// The rows of a Scenario Outline share a name, so equal lines are counted.
 	var skipped []string
 	times := map[string]int{}
-	for _, result := range r.results {
+	for _, result := range p.results {
 		counts[result.outcome]++
 		if result.outcome != outcomeSkipped {
 			continue
@@ -163,14 +185,13 @@ func (r *runner) printTally(out io.Writer) {
 		times[line]++
 	}
 
-	var report strings.Builder
-	fmt.Fprintf(&report, "tck [%s]: %d scenario(s): %d passed, %d failed, %d skipped\n",
-		r.cfg.Name, len(r.results), counts[outcomePassed], counts[outcomeFailed], counts[outcomeSkipped])
+	fmt.Fprintf(report, "tck [%s]: %s: %s, %d scenario(s): %d passed, %d failed, %d skipped\n",
+		r.cfg.Name, p.name, verdict, len(p.results),
+		counts[outcomePassed], counts[outcomeFailed], counts[outcomeSkipped])
 	for _, line := range skipped {
 		if n := times[line]; n > 1 {
 			line = fmt.Sprintf("%s (%d times)", line, n)
 		}
-		fmt.Fprintf(&report, "tck [%s]:   skipped %s\n", r.cfg.Name, line)
+		fmt.Fprintf(report, "tck [%s]:   skipped %s\n", r.cfg.Name, line)
 	}
-	_, _ = io.WriteString(out, report.String())
 }

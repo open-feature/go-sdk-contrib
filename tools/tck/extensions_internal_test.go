@@ -8,7 +8,7 @@ import (
 	"testing/fstest"
 )
 
-// The extension mechanism is two options and one overlay filesystem. These tests
+// The extension mechanism is two options and one mounted filesystem. These tests
 // pin the filesystem, because godog reaches it through an interface that only
 // forwards Open — see storage.FS — so a missing method is a runtime failure
 // deep inside the parser rather than a compile error here.
@@ -22,92 +22,65 @@ func extensionFixture() fs.FS {
 	}
 }
 
-func TestNoExtensionsUsesTheEmbeddedAssetsUnchanged(t *testing.T) {
-	set, err := newConfig(nil).featureSources()
-	if err != nil {
-		t.Fatalf("featureSources: %v", err)
-	}
+func TestTheCanonicalSetIsTheEmbeddedAssetsUnchanged(t *testing.T) {
+	set := canonicalFeatures()
 
 	if len(set.paths) != 1 || set.paths[0] != featuresPath {
 		t.Errorf("paths = %v, want exactly [%s]", set.paths, featuresPath)
 	}
 	// Identity, not merely equivalence: handing godog the embedded assets
-	// themselves is what makes "no extensions behaves exactly as before" a
+	// themselves is what makes "nothing of the adopter's is in there" a
 	// property of the code rather than of a test.
 	got, ok := set.fsys.(embed.FS)
 	if !ok || got != assets {
-		t.Errorf("a configuration with no extensions handed godog a %T rather than the embedded assets",
-			set.fsys)
+		t.Errorf("the canonical run is handed a %T rather than the embedded assets", set.fsys)
 	}
 }
 
-func TestExtensionFeaturesAreMountedBesideTheCanonicalOnes(t *testing.T) {
-	set, err := newConfig([]Option{WithFeatures(extensionFixture())}).featureSources()
+func TestExtensionFeaturesAreMountedUnderTheirOwnPrefix(t *testing.T) {
+	set, err := newConfig([]Option{WithFeatures(extensionFixture())}).extensionFeatures()
 	if err != nil {
-		t.Fatalf("featureSources: %v", err)
+		t.Fatalf("extensionFeatures: %v", err)
+	}
+	if len(set.paths) != 1 || set.paths[0] != extensionsRoot {
+		t.Fatalf("paths = %v, want [%s]", set.paths, extensionsRoot)
 	}
 
-	if len(set.paths) != 2 || set.paths[0] != featuresPath || set.paths[1] != extensionsRoot {
-		t.Fatalf("paths = %v, want [%s %s]", set.paths, featuresPath, extensionsRoot)
-	}
-
-	// Everything godog walks must be reachable through the overlay, from both
-	// mount points, with the canonical paths unchanged.
 	walked := map[string]bool{}
-	for _, root := range set.paths {
-		err := fs.WalkDir(set.fsys, root, func(name string, entry fs.DirEntry, err error) error {
-			if err != nil {
-				return err
-			}
-			if !entry.IsDir() {
-				walked[name] = true
-			}
-			return nil
-		})
+	err = fs.WalkDir(set.fsys, extensionsRoot, func(name string, entry fs.DirEntry, err error) error {
 		if err != nil {
-			t.Fatalf("walking %s: %v", root, err)
+			return err
 		}
+		if !entry.IsDir() {
+			walked[name] = true
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("walking %s: %v", extensionsRoot, err)
 	}
-
-	for _, want := range []string{
-		featuresPath + "/evaluation.feature",
-		extensionsRoot + "/vendor.feature",
-		extensionsRoot + "/nested/more.feature",
-	} {
+	for _, want := range []string{extensionsRoot + "/vendor.feature", extensionsRoot + "/nested/more.feature"} {
 		if !walked[want] {
-			t.Errorf("%s is not reachable through the overlay; walked %v", want, keys(walked))
+			t.Errorf("%s is not reachable through the mount; walked %v", want, keys(walked))
 		}
 	}
 
-	// Reading through the overlay must return the mounted file's bytes.
 	data, err := fs.ReadFile(set.fsys, extensionsRoot+"/vendor.feature")
 	if err != nil {
 		t.Fatalf("reading an extension feature: %v", err)
 	}
 	if !strings.Contains(string(data), "Feature: vendor") {
-		t.Errorf("the overlay served %q for the extension feature", data)
-	}
-
-	canonical, err := fs.ReadFile(set.fsys, featuresPath+"/evaluation.feature")
-	if err != nil {
-		t.Fatalf("reading a canonical feature through the overlay: %v", err)
-	}
-	embedded, err := fs.ReadFile(assets, featuresPath+"/evaluation.feature")
-	if err != nil {
-		t.Fatalf("reading a canonical feature from the assets: %v", err)
-	}
-	if string(canonical) != string(embedded) {
-		t.Error("the overlay changed the bytes of a canonical feature file")
+		t.Errorf("the mount served %q for the extension feature", data)
 	}
 }
 
-// TestOverlayIsUsableThroughOpenAlone is the property godog actually depends
+// TestTheMountIsUsableThroughOpenAlone is the property godog actually depends
 // on: it wraps the filesystem in a type that forwards Open and nothing else, so
 // fs.WalkDir has to work through the directory handles Open returns.
-func TestOverlayIsUsableThroughOpenAlone(t *testing.T) {
-	set, err := newConfig([]Option{WithFeatures(extensionFixture())}).featureSources()
+func TestTheMountIsUsableThroughOpenAlone(t *testing.T) {
+	set, err := newConfig([]Option{WithFeatures(extensionFixture())}).extensionFeatures()
 	if err != nil {
-		t.Fatalf("featureSources: %v", err)
+		t.Fatalf("extensionFeatures: %v", err)
 	}
 
 	opener := openOnlyFS{set.fsys}
@@ -122,7 +95,7 @@ func TestOverlayIsUsableThroughOpenAlone(t *testing.T) {
 		}
 		return nil
 	}); err != nil {
-		t.Fatalf("walking the overlay through Open alone: %v", err)
+		t.Fatalf("walking the mount through Open alone: %v", err)
 	}
 	if found != 2 {
 		t.Errorf("found %d extension features through Open alone, want 2", found)
@@ -138,7 +111,7 @@ func (o openOnlyFS) Open(name string) (fs.File, error) { return o.inner.Open(nam
 func TestExtensionFilesystemWithoutFeaturesIsRefused(t *testing.T) {
 	_, err := newConfig([]Option{WithFeatures(fstest.MapFS{
 		"README.md": &fstest.MapFile{Data: []byte("nothing to run\n")},
-	})}).featureSources()
+	})}).extensionFeatures()
 
 	if err == nil {
 		t.Fatal("an extension filesystem holding no .feature file was accepted")
@@ -179,9 +152,10 @@ func TestCanonicalAndExtensionURIsArePartitioned(t *testing.T) {
 // TestAnExtensionCannotReachTheCanonicalPrefix is the shadowing constraint at
 // the level it is enforced.
 //
-// The two roots are mounted at disjoint prefixes, so the property to pin is
-// that nothing an adopter supplies is reachable under the canonical prefix —
-// not even a filesystem deliberately shaped to look like the embedded assets.
+// The canonical run is handed the embedded assets alone, and the adopter's
+// files are reachable only under extensions/ — not even a filesystem
+// deliberately shaped to look like the embedded assets reaches the canonical
+// prefix.
 func TestAnExtensionCannotReachTheCanonicalPrefix(t *testing.T) {
 	// An extension filesystem doing its worst: the canonical layout, verbatim,
 	// with different contents.
@@ -192,51 +166,15 @@ func TestAnExtensionCannotReachTheCanonicalPrefix(t *testing.T) {
 		},
 	}
 
-	set, err := newConfig([]Option{WithFeatures(hostile)}).featureSources()
+	set, err := newConfig([]Option{WithFeatures(hostile)}).extensionFeatures()
 	if err != nil {
-		t.Fatalf("featureSources: %v", err)
+		t.Fatalf("extensionFeatures: %v", err)
 	}
-
-	// Every canonical path still resolves to the embedded bytes.
-	err = fs.WalkDir(assets, featuresPath, func(name string, entry fs.DirEntry, err error) error {
-		if err != nil || entry.IsDir() {
-			return err
-		}
-		through, readErr := fs.ReadFile(set.fsys, name)
-		if readErr != nil {
-			t.Errorf("reading %s through the overlay: %v", name, readErr)
-			return nil
-		}
-		embedded, readErr := fs.ReadFile(assets, name)
-		if readErr != nil {
-			return readErr
-		}
-		if string(through) != string(embedded) {
-			t.Errorf("the extension filesystem displaced the canonical %s", name)
-		}
-		return nil
-	})
-	if err != nil {
-		t.Fatalf("walking the embedded assets: %v", err)
+	if _, err := fs.ReadFile(set.fsys, featuresPath+"/evaluation.feature"); err == nil {
+		t.Error("an adopter's file is reachable under the canonical prefix")
 	}
-
-	// The hostile copies are still present, under the extension prefix, where
-	// they are additions rather than replacements.
-	for _, name := range []string{
-		extensionsRoot + "/evaluation.feature",
-		extensionsRoot + "/" + featuresPath + "/evaluation.feature",
-	} {
-		data, readErr := fs.ReadFile(set.fsys, name)
-		if readErr != nil {
-			t.Errorf("the extension file %s is not reachable at all: %v", name, readErr)
-			continue
-		}
-		if !strings.Contains(string(data), "not the canonical one") {
-			t.Errorf("%s served %q", name, data)
-		}
-		if isCanonicalFeature(name) {
-			t.Errorf("%s is classified as canonical", name)
-		}
+	if _, err := fs.ReadFile(set.fsys, extensionsRoot+"/evaluation.feature"); err != nil {
+		t.Errorf("the adopter's file is not reachable under its own prefix: %v", err)
 	}
 }
 

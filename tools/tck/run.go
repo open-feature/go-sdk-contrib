@@ -32,14 +32,16 @@ import (
 // working default, and a missing required option is reported here by name rather
 // than failing later inside a step.
 //
-// Each scenario becomes a Go subtest, so failures point at a scenario by name
-// and -run selects one the usual way.
+// A run gives two results, and the test fails when either one fails:
+// "conformance", the canonical scenarios, and "own tests", the adopter's
+// extension scenarios (see WithFeatures). Each is a subtest, and each scenario
+// a subtest of it, so a failure names both and -run selects a scenario the usual
+// way.
 //
-// The run fails unless every canonical scenario produced an outcome — see
-// checkCanonicalCoverage. A scenario the provider declines through
-// tck.WithCapabilities has produced one; a scenario filtered out of the run has
-// not, and a report describing a subset of the canonical set is not a
-// conformance result.
+// The conformance result fails unless every canonical scenario produced an
+// outcome — see checkCanonicalCoverage. A scenario whose capability is not
+// claimed has produced one; a scenario filtered out of the run has not, and a
+// report describing a subset of the canonical set is not a conformance result.
 //
 // Scenarios run serially, and that is enforced rather than merely preferred.
 // Backend state — which flags are seeded, whether the backend is reachable — is
@@ -72,11 +74,6 @@ func Run(t *testing.T, opts ...Option) {
 		t.Fatalf("tck: invalid configuration:\n%v", err)
 	}
 
-	features, err := cfg.featureSources()
-	if err != nil {
-		t.Fatalf("tck: invalid configuration:\n%v", err)
-	}
-
 	if cfg.compose != nil {
 		// The stack outlives every scenario and is brought down once, after
 		// the last one. See WithComposeFile for why it is never restarted.
@@ -95,44 +92,109 @@ func Run(t *testing.T, opts ...Option) {
 
 	r := &runner{cfg: *cfg, caps: caps, t: t}
 
-	t.Logf("tck [%s]: backend under test is %s; declared capabilities %s",
+	t.Logf("tck [%s]: backend under test is %s; claimed capabilities %s",
 		cfg.Name, cfg.Control.Description(), formatCapabilities(caps.sorted()))
 
 	defer r.shutdown()
 
+	conformance := r.runPhase("conformance", func(t *testing.T, p *phase) {
+		// The adopter's steps and hooks are not registered here, so canonical
+		// steps bind to this package's definitions alone.
+		r.runFeatures(t, canonicalFeatures(), nil)
+		r.checkCanonicalCoverage(t, p)
+	})
+
+	var own *phase
+	if cfg.ExtensionFeatures != nil {
+		own = r.runPhase("own tests", r.runOwnTests)
+	}
+
+	r.reportSkips()
+	r.printResults(os.Stdout, conformance, own)
+}
+
+// phase is one of the two runs a suite makes, and the result it gives.
+type phase struct {
+	name string
+
+	// results is what became of each scenario, and skipReasons why the suite
+	// refused the ones it did, keyed by scenario id. The ids are per parse, so
+	// each run keeps its own.
+	results     []scenarioResult
+	skipReasons map[string]skipReason
+
+	// ran is set once the phase's subtest ran, and passed is its outcome.
+	ran, passed bool
+}
+
+// runPhase runs one of the two phases as a subtest, which is what gives each its
+// own result.
+func (r *runner) runPhase(name string, run func(t *testing.T, p *phase)) *phase {
+	p := &phase{name: name}
+	r.mu.Lock()
+	r.phase = p
+	r.mu.Unlock()
+
+	p.passed = r.t.Run(name, func(t *testing.T) {
+		p.ran = true
+		run(t, p)
+	})
+	if !p.ran {
+		r.t.Errorf("tck [%s]: the %s scenarios did not run: a -run selector left them out, so "+
+			"there is no result", r.cfg.Name, name)
+	}
+	return p
+}
+
+// runFeatures runs one set of feature files. extension registers the adopter's
+// steps, and is nil for the canonical set.
+func (r *runner) runFeatures(t *testing.T, features featureSet, extension func(*godog.ScenarioContext)) {
 	status := godog.TestSuite{
-		Name:                cfg.Name,
-		ScenarioInitializer: r.initializeScenario,
+		Name:                r.cfg.Name,
+		ScenarioInitializer: r.initializeScenario(extension),
 		Options: &godog.Options{
 			Format: "pretty",
 			Output: os.Stdout,
 			// The canonical Gherkin comes embedded in the spec module this
 			// package depends on, so an adopting module needs no submodule and
-			// no particular directory layout. With tck.WithFeatures
-			// set, the adopter's filesystem is mounted alongside it and both
-			// are parsed in one pass. See featureSources.
+			// no particular directory layout.
 			FS:    features.fsys,
 			Paths: features.paths,
 			// Scenarios become subtests of t.
 			TestingT: t,
-			// Serial. See the doc comment.
+			// Serial. See the doc comment of Run.
 			Concurrency: 1,
 			// An undefined or pending step is a failure, not a silent pass. The
-			// feature files come from the specification, so a step with no
-			// definition means this package has fallen behind them.
+			// canonical feature files come from the specification, so a step with
+			// no definition means this package has fallen behind them.
 			Strict:   true,
 			NoColors: true,
 		},
 	}.Run()
 
-	r.reportSkips()
-	r.printTally(os.Stdout)
-	r.checkHiddenFailures()
-	r.checkCanonicalCoverage()
+	r.checkHiddenFailures(t)
 
 	if status != 0 && !t.Failed() {
-		t.Fatalf("tck [%s]: suite failed with exit status %d", cfg.Name, status)
+		t.Errorf("tck [%s]: the run failed with exit status %d", r.cfg.Name, status)
 	}
+}
+
+// runOwnTests runs the adopter's extension scenarios. A file that does not load
+// fails them, and them only.
+func (r *runner) runOwnTests(t *testing.T, p *phase) {
+	features, err := r.cfg.extensionFeatures()
+	if err != nil {
+		t.Errorf("tck [%s]: %v", r.cfg.Name, err)
+		return
+	}
+	expected, err := picklesOf(features)
+	if err != nil {
+		t.Errorf("tck [%s]: an extension feature file could not be loaded: %v", r.cfg.Name, err)
+		return
+	}
+
+	r.runFeatures(t, features, r.cfg.ExtensionSteps)
+	r.checkExtensionCoverage(t, p, expected)
 }
 
 // runner holds everything that outlives a single scenario.
@@ -144,14 +206,12 @@ type runner struct {
 	mu    sync.Mutex
 	skips []skippedScenario
 
-	// results is what became of each scenario, and skipReasons why the suite
-	// refused the ones it did, keyed by scenario id. See tally.go.
-	results     []scenarioResult
-	skipReasons map[string]skipReason
+	// phase is the run in progress; see current.
+	phase *phase
 }
 
 // skippedScenario records a scenario that did not run because the capability it
-// needs was not declared.
+// needs was not claimed.
 //
 // inexpressible carries the property of the Go SDK that made the declaration
 // impossible, and is empty for the ordinary case. The two are kept apart all
@@ -163,33 +223,46 @@ type skippedScenario struct {
 	inexpressible string
 }
 
-func (r *runner) initializeScenario(ctx *godog.ScenarioContext) {
-	trace := &stepTrace{}
-	ctx.Before(r.beforeScenario)
-	ctx.StepContext().After(trace.afterStep)
-
-	registerProviderSteps(ctx)
-	registerFlagSteps(ctx)
-	registerEventSteps(ctx)
-
-	// An adopter's steps go last, so a collision with a TCK expression is
-	// godog's ambiguity error naming both rather than a silent override in
-	// either direction.
-	if r.cfg.ExtensionSteps != nil {
-		r.cfg.ExtensionSteps(ctx)
+// current is the run in progress. It is created on first use because tests build
+// the runner as a struct literal. The caller holds r.mu.
+func (r *runner) current() *phase {
+	if r.phase == nil {
+		r.phase = &phase{}
 	}
+	return r.phase
+}
 
-	// After any hook of the adopter's: the teardown so that theirs still see the
-	// provider under test, and the record so that it sees their errors.
-	ctx.After(r.afterScenario)
-	ctx.After(r.recordResult(trace))
+// initializeScenario binds the steps and hooks of one scenario. extension
+// registers the adopter's own, and is nil for a canonical scenario.
+func (r *runner) initializeScenario(extension func(*godog.ScenarioContext)) func(*godog.ScenarioContext) {
+	return func(ctx *godog.ScenarioContext) {
+		trace := &stepTrace{}
+		ctx.Before(r.beforeScenario)
+		ctx.StepContext().After(trace.afterStep)
+
+		registerProviderSteps(ctx)
+		registerFlagSteps(ctx)
+		registerEventSteps(ctx)
+
+		// An adopter's steps go last, so a collision with a TCK expression is
+		// godog's ambiguity error naming both rather than a silent override in
+		// either direction.
+		if extension != nil {
+			extension(ctx)
+		}
+
+		// After any hook of the adopter's: the teardown so that theirs still see
+		// the provider under test, and the record so that it sees their errors.
+		ctx.After(r.afterScenario)
+		ctx.After(r.recordResult(trace))
+	}
 }
 
 // beforeScenario gates on capabilities and resets the backend.
 //
 // Returning an error wrapping godog.ErrSkip skips the scenario and every step
 // in it without failing the suite, which is exactly the semantics an
-// undeclared capability calls for: the scenario is reported, visibly, as not
+// unclaimed capability calls for: the scenario is reported, visibly, as not
 // run.
 func (r *runner) beforeScenario(ctx context.Context, sc *godog.Scenario) (context.Context, error) {
 	if capability, expired := expiredReservation(sc); expired {
@@ -237,13 +310,13 @@ func (r *runner) beforeScenario(ctx context.Context, sc *godog.Scenario) (contex
 				"%w: scenario requires capability %s (Gherkin tag %s), which the Go SDK cannot express: %s. "+
 					"This skip says nothing about the provider under test -- no provider written against this "+
 					"SDK can be asked the question, and the suite refuses the declaration rather than leaving "+
-					"it to adopters. Declared capabilities: %s",
+					"it to adopters. Claimed capabilities: %s",
 				godog.ErrSkip, capability, capability.Tag(), reason, formatCapabilities(r.caps.sorted()))
 		}
 		r.noteSkip(sc.Id, skipReason{byGate: true, text: fmt.Sprintf(
-			"requires %s, which this provider does not declare", capability.Tag())})
+			"not claimed: %s", r.unclaimed(sc))})
 		return ctx, fmt.Errorf(
-			"%w: scenario requires capability %s (Gherkin tag %s), which this provider does not declare. Declared capabilities: %s",
+			"%w: scenario requires capability %s (Gherkin tag %s), which this provider does not claim. Claimed capabilities: %s",
 			godog.ErrSkip, capability, capability.Tag(), formatCapabilities(r.caps.sorted()))
 	}
 
@@ -268,8 +341,19 @@ func (r *runner) afterScenario(ctx context.Context, _ *godog.Scenario, _ error) 
 	return ctx, nil
 }
 
+// unclaimed names every capability a scenario needs that is not claimed.
+func (r *runner) unclaimed(sc *godog.Scenario) string {
+	var tags []string
+	for _, tag := range sc.Tags {
+		if capability, gates := CapabilityForTag(tag.Name); gates && !r.caps.has(capability) {
+			tags = append(tags, tag.Name)
+		}
+	}
+	return strings.Join(tags, " and ")
+}
+
 // missingCapability reports the first capability a scenario needs that the
-// provider did not declare.
+// provider did not claim.
 //
 // Tags that do not map to a capability gate nothing, so the canonical feature
 // files stay free to carry organisational tags.
@@ -418,7 +502,7 @@ func (r *runner) reportSkips() {
 	defer r.mu.Unlock()
 
 	if len(r.skips) == 0 {
-		r.t.Logf("tck [%s]: every applicable scenario ran; no capability was left undeclared",
+		r.t.Logf("tck [%s]: every applicable scenario ran; no capability was left unclaimed",
 			r.cfg.Name)
 		return
 	}
@@ -444,12 +528,12 @@ func (r *runner) reportSkips() {
 	// The headline splits the two only when both are present, so the common
 	// case reads as it always did. Conflating them would tell a reader that a
 	// provider declined something no provider in this language can be asked.
-	headline := fmt.Sprintf("tck [%s]: %d scenario(s) skipped because a capability was not declared.",
+	headline := fmt.Sprintf("tck [%s]: %d scenario(s) skipped as not claimed.",
 		r.cfg.Name, len(sorted))
 	if unaskable > 0 {
 		headline = fmt.Sprintf(
-			"tck [%s]: %d scenario(s) skipped -- %d because this provider does not declare the "+
-				"capability, %d because the Go SDK cannot express it and no provider here could.",
+			"tck [%s]: %d scenario(s) skipped -- %d as not claimed by this "+
+				"provider, %d because the Go SDK cannot express it and no provider here could.",
 			r.cfg.Name, len(sorted), withheld, unaskable)
 	}
 
@@ -467,7 +551,7 @@ func (r *runner) reportSkips() {
 					s.inexpressible))
 		}
 	}
-	report = append(report, "Declared capabilities: "+formatCapabilities(r.caps.sorted()))
+	report = append(report, "Claimed capabilities: "+formatCapabilities(r.caps.sorted()))
 
 	r.t.Log(strings.Join(report, "\n"))
 }

@@ -66,19 +66,38 @@ func vendorFeature(scenarios string) Option {
 	})
 }
 
-var tallyLine = regexp.MustCompile(`tck \[helper\]: (\d+) scenario\(s\): (\d+) passed, (\d+) failed, (\d+) skipped`)
+var tallyLine = regexp.MustCompile(`tck \[helper\]: (conformance|own tests): (passed|failed|no result), ` +
+	`(\d+) scenario\(s\): (\d+) passed, (\d+) failed, (\d+) skipped`)
 
-// tally returns the four numbers of the printed tally.
-func tally(t *testing.T, output string) (total, passed, failed, skipped int) {
+// verdict returns what the output says about one of the two results.
+func verdict(t *testing.T, output, result string) string {
 	t.Helper()
 
-	m := tallyLine.FindStringSubmatch(output)
+	for _, m := range tallyLine.FindAllStringSubmatch(output, -1) {
+		if m[1] == result {
+			return m[2]
+		}
+	}
+	t.Fatalf("the suite printed no %s result:\n%s", result, output)
+	return ""
+}
+
+// tally returns the four numbers of one result's printed tally.
+func tally(t *testing.T, output, result string) (total, passed, failed, skipped int) {
+	t.Helper()
+
+	var m []string
+	for _, match := range tallyLine.FindAllStringSubmatch(output, -1) {
+		if match[1] == result {
+			m = match
+		}
+	}
 	if m == nil {
-		t.Fatalf("the suite printed no tally:\n%s", output)
+		t.Fatalf("the suite printed no %s tally:\n%s", result, output)
 	}
 	numbers := make([]int, 4)
 	for i := range numbers {
-		n, err := strconv.Atoi(m[i+1])
+		n, err := strconv.Atoi(m[i+3])
 		if err != nil {
 			t.Fatalf("reading the tally: %v", err)
 		}
@@ -100,14 +119,14 @@ func TestAGreenRunPrintsWhatWasSkipped(t *testing.T) {
 		t.Fatalf("the helper suite failed: %v\n%s", err, output)
 	}
 
-	total, passed, failed, skipped := tally(t, output)
+	total, passed, failed, skipped := tally(t, output, "conformance")
 	if passed == 0 || skipped == 0 || failed != 0 || total != passed+skipped {
 		t.Errorf("tally is %d scenarios, %d passed, %d failed, %d skipped; want some passed, "+
 			"some skipped and none failed", total, passed, failed, skipped)
 	}
 
-	want := "skipped A configuration change is signalled and applied: requires @events, " +
-		"which this provider does not declare"
+	want := "skipped A configuration change is signalled and applied: not claimed: @events and " +
+		"@configuration-change"
 	if !strings.Contains(output, want) {
 		t.Errorf("the tally does not say why a scenario was skipped, want %q:\n%s", want, output)
 	}
@@ -132,23 +151,33 @@ func TestHelperMixedSuite(t *testing.T) {
 	)
 }
 
-func TestTheTallyCountsFailedAndSelfSkippedScenarios(t *testing.T) {
+func TestTheOwnTestsAreCountedApart(t *testing.T) {
 	canonical, err := runHelper(t, "TestHelperGreenSuite")
 	if err != nil {
 		t.Fatalf("the helper suite failed: %v\n%s", err, canonical)
 	}
-	_, passed, _, skipped := tally(t, canonical)
+	_, passed, _, skipped := tally(t, canonical, "conformance")
 
 	output, err := runHelper(t, "TestHelperMixedSuite")
 	if err == nil {
 		t.Fatalf("a suite with a failing scenario passed:\n%s", output)
 	}
 
-	_, mixedPassed, mixedFailed, mixedSkipped := tally(t, output)
-	if mixedPassed != passed+1 || mixedFailed != 1 || mixedSkipped != skipped+1 {
-		t.Errorf("with one passing, one failing and one self-skipping extension scenario the tally "+
-			"is %d passed, %d failed, %d skipped; want %d, 1, %d",
-			mixedPassed, mixedFailed, mixedSkipped, passed+1, skipped+1)
+	_, conformancePassed, conformanceFailed, conformanceSkipped := tally(t, output, "conformance")
+	if conformancePassed != passed || conformanceFailed != 0 || conformanceSkipped != skipped {
+		t.Errorf("extension scenarios changed the conformance tally: %d passed, %d failed, %d skipped",
+			conformancePassed, conformanceFailed, conformanceSkipped)
+	}
+	if v := verdict(t, output, "conformance"); v != "passed" {
+		t.Errorf("conformance is %q although only an extension scenario failed", v)
+	}
+	_, ownPassed, ownFailed, ownSkipped := tally(t, output, "own tests")
+	if ownPassed != 1 || ownFailed != 1 || ownSkipped != 1 {
+		t.Errorf("own tests: %d passed, %d failed, %d skipped, want one of each",
+			ownPassed, ownFailed, ownSkipped)
+	}
+	if v := verdict(t, output, "own tests"); v != "failed" {
+		t.Errorf("own tests are %q although one failed", v)
 	}
 	want := "skipped skips itself: skipped by a step or hook of the suite's own"
 	if !strings.Contains(output, want) {
@@ -197,12 +226,17 @@ func TestASkipByAdopterTagNamesTheTag(t *testing.T) {
 
 // A run over part of the canonical set is not a conformance run.
 func TestARunSelectionThatLeavesCanonicalScenariosOutFails(t *testing.T) {
-	output, err := runHelper(t, "TestHelperGreenSuite/An_integer_flag_resolves_as_an_integer")
-	if err == nil {
-		t.Fatalf("a suite that ran one canonical scenario passed:\n%s", output)
-	}
-	if !strings.Contains(output, "canonical scenario(s) did not run") {
-		t.Errorf("the failure does not say the run was incomplete:\n%s", output)
+	for _, tc := range []struct{ selection, want string }{
+		{"TestHelperGreenSuite/conformance/An_integer_flag_resolves_as_an_integer", "canonical scenario(s) did not run"},
+		{"TestHelperGreenSuite/An_integer_flag_resolves_as_an_integer", "the conformance scenarios did not run"},
+	} {
+		output, err := runHelper(t, tc.selection)
+		if err == nil {
+			t.Fatalf("-run %s passed:\n%s", tc.selection, output)
+		}
+		if !strings.Contains(output, tc.want) {
+			t.Errorf("-run %s does not say %q:\n%s", tc.selection, tc.want, output)
+		}
 	}
 }
 
@@ -218,15 +252,34 @@ func TestHelperHookSkippingSuite(t *testing.T) {
 	}))
 }
 
-// Only the capability gate may skip a canonical scenario.
-func TestAHookThatSkipsACanonicalScenarioFailsTheRun(t *testing.T) {
-	output, err := runHelper(t, "TestHelperHookSkippingSuite")
-	if err == nil {
-		t.Fatalf("a suite whose own hook skipped a canonical scenario passed:\n%s", output)
+// An adopter's hooks run for their own scenarios only, so they cannot skip a
+// canonical one.
+func TestAnAdopterHookDoesNotReachCanonicalScenarios(t *testing.T) {
+	green, err := runHelper(t, "TestHelperGreenSuite")
+	if err != nil {
+		t.Fatalf("the helper suite failed: %v\n%s", err, green)
 	}
-	want := "An integer flag resolves as an integer: 0 of 1 ran (1 skipped by something other than the capability gate)"
-	if !strings.Contains(output, want) {
-		t.Errorf("want %q in:\n%s", want, output)
+	output, err := runHelper(t, "TestHelperHookSkippingSuite")
+	if err != nil {
+		t.Fatalf("an adopter's hook changed the canonical run: %v\n%s", err, output)
+	}
+	_, want, _, _ := tally(t, green, "conformance")
+	if _, got, _, _ := tally(t, output, "conformance"); got != want {
+		t.Errorf("%d canonical scenarios passed with the hook, %d without it", got, want)
+	}
+}
+
+// Only the capability gate may skip a canonical scenario.
+func TestOnlyASkipByTheGateCounts(t *testing.T) {
+	expected := map[canonicalScenario]int{{uri: featuresPath + "/a.feature", name: "one"}: 1}
+	result := scenarioResult{uri: featuresPath + "/a.feature", name: "one", outcome: outcomeSkipped}
+
+	if gaps := canonicalGaps(expected, []scenarioResult{result}); len(gaps) != 1 {
+		t.Errorf("a scenario skipped outside the gate counted as run: %v", gaps)
+	}
+	result.skip.byGate = true
+	if gaps := canonicalGaps(expected, []scenarioResult{result}); len(gaps) != 0 {
+		t.Errorf("a scenario the gate skipped counted as not run: %v", gaps)
 	}
 }
 

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"path"
 	"strings"
 
 	"github.com/open-feature/go-sdk/openfeature"
@@ -42,39 +41,29 @@ func ClientFromContext(ctx context.Context) (*openfeature.Client, error) {
 //
 // It partitions the URI space: everything the run executed under gherkin/ is
 // canonical, everything under extensions/ is not. The coverage check and a
-// reader of the Cucumber Messages stream both key on that partition, so it is a
-// contract rather than a detail.
+// reader of the results both key on that partition, so it is a contract rather
+// than a detail.
 const extensionsRoot = "extensions"
 
 // featureSet is what godog is pointed at: one filesystem and the paths within
-// it to parse. Both come from one place because they have to agree — see
-// featureSources.
+// it to parse.
 type featureSet struct {
 	fsys  fs.FS
 	paths []string
 }
 
-// featureSources assembles the canonical assets and the adopter's extensions
-// into a single filesystem for godog.
-//
-// With no extensions configured this returns the embedded assets and the
-// canonical path unchanged.
-//
-// godog 0.15.1 also has Options.FeatureContents, which would let extension
-// features be read and handed over as bytes, and that is the obvious shortcut.
-// It is not safe here: godog parses FeatureContents and Paths in two separate
-// calls, each with its own freshly seeded id generator, so the AST node, pickle
-// and pickle-step ids of the two sets collide. This package keys a scenario's
-// skip reason and its Messages test case by pickle id, and the report's whole
-// claim to identify a Scenario Outline row rests on those ids being unique
-// within a run. One filesystem and one parse keeps them so.
-func (c *config) featureSources() (featureSet, error) {
-	canonical := featureSet{fsys: assets, paths: []string{featuresPath}}
+// canonicalFeatures is the canonical scenarios, the embedded assets.
+func canonicalFeatures() featureSet {
+	return featureSet{fsys: assets, paths: []string{featuresPath}}
+}
 
-	if c.ExtensionFeatures == nil {
-		return canonical, nil
-	}
-
+// extensionFeatures is the adopter's feature files, mounted under
+// extensionsRoot.
+//
+// The two sets run apart, so that nothing of the adopter's reaches a canonical
+// scenario: not a step definition that matches canonical wording, not a hook,
+// and not a file that fails to parse.
+func (c *config) extensionFeatures() (featureSet, error) {
 	found, err := countFeatureFiles(c.ExtensionFeatures)
 	if err != nil {
 		return featureSet{}, fmt.Errorf("ExtensionFeatures could not be read: %w", err)
@@ -82,19 +71,13 @@ func (c *config) featureSources() (featureSet, error) {
 	if found == 0 {
 		return featureSet{}, errors.New(
 			"ExtensionFeatures contains no .feature file: a filesystem that turns out to be empty " +
-				"is the way extension wiring fails silently, so it is refused rather than run as " +
-				"the canonical suite alone. Check the directory passed to os.DirFS, or leave the " +
-				"field unset")
+				"is the way extension wiring fails silently, so it is refused. Check the directory " +
+				"passed to os.DirFS, or leave the field unset")
 	}
 
 	return featureSet{
-		fsys: overlayFS{roots: []overlayRoot{
-			// The canonical root keeps its own path so the URIs in the results
-			// are the ones every previous run produced.
-			{prefix: featuresPath, fsys: assets, base: featuresPath},
-			{prefix: extensionsRoot, fsys: c.ExtensionFeatures, base: "."},
-		}},
-		paths: []string{featuresPath, extensionsRoot},
+		fsys:  mountFS{prefix: extensionsRoot, fsys: c.ExtensionFeatures},
+		paths: []string{extensionsRoot},
 	}, nil
 }
 
@@ -113,83 +96,62 @@ func countFeatureFiles(fsys fs.FS) (int, error) {
 	return count, err
 }
 
-// overlayFS presents several filesystems as one, each mounted at its own path
-// prefix.
-//
-// It exists because godog takes a single fs.FS and a list of paths within it,
-// while the suite has two sources: the canonical assets embedded in this
-// package and whatever the adopter supplies. Mounting them side by side means
-// one parse, one id space, and no chance of an extension file shadowing a
-// canonical one.
+// mountFS presents a filesystem under a path prefix, which is what puts an
+// adopter's feature files under extensions/ in the results.
 //
 // Only the operations godog performs are implemented, which is Open on a path
-// under a mount plus the ReadDir and Stat that fs.WalkDir needs. There is no
-// synthetic root directory: nothing walks from ".", because the paths handed to
-// godog are the mount points themselves.
-type overlayFS struct {
-	roots []overlayRoot
-}
-
-// overlayRoot mounts fsys at prefix, serving it from base within fsys.
-//
-// base exists so a mount can be an identity: the canonical assets are embedded
-// under gherkin and are served at gherkin, which keeps the URIs in the results
-// stable. An adopter's filesystem is rooted at "." and served at extensions.
-type overlayRoot struct {
+// under the prefix plus the ReadDir and Stat that fs.WalkDir needs. There is no
+// synthetic root directory: nothing walks from ".", because the path handed to
+// godog is the prefix itself.
+type mountFS struct {
 	prefix string
 	fsys   fs.FS
-	base   string
 }
 
-// resolve maps an overlay path onto the filesystem and path that serve it.
-func (o overlayFS) resolve(name string) (fs.FS, string, error) {
+// resolve maps a mounted path onto the path that serves it.
+func (m mountFS) resolve(name string) (string, error) {
 	if !fs.ValidPath(name) {
-		return nil, "", fs.ErrInvalid
+		return "", fs.ErrInvalid
 	}
-	for _, root := range o.roots {
-		switch {
-		case name == root.prefix:
-			return root.fsys, root.base, nil
-		case strings.HasPrefix(name, root.prefix+"/"):
-			rest := name[len(root.prefix)+1:]
-			if root.base == "." {
-				return root.fsys, rest, nil
-			}
-			return root.fsys, path.Join(root.base, rest), nil
-		}
+	if name == m.prefix {
+		return ".", nil
 	}
-	return nil, "", fs.ErrNotExist
+	if rest, ok := strings.CutPrefix(name, m.prefix+"/"); ok {
+		return rest, nil
+	}
+	return "", fs.ErrNotExist
 }
 
-func (o overlayFS) Open(name string) (fs.File, error) {
-	fsys, target, err := o.resolve(name)
+func (m mountFS) Open(name string) (fs.File, error) {
+	target, err := m.resolve(name)
 	if err != nil {
 		return nil, &fs.PathError{Op: "open", Path: name, Err: err}
 	}
-	return fsys.Open(target)
+	return m.fsys.Open(target)
 }
 
-func (o overlayFS) ReadDir(name string) ([]fs.DirEntry, error) {
-	fsys, target, err := o.resolve(name)
+func (m mountFS) ReadDir(name string) ([]fs.DirEntry, error) {
+	target, err := m.resolve(name)
 	if err != nil {
 		return nil, &fs.PathError{Op: "readdir", Path: name, Err: err}
 	}
-	return fs.ReadDir(fsys, target)
+	return fs.ReadDir(m.fsys, target)
 }
 
-func (o overlayFS) Stat(name string) (fs.FileInfo, error) {
-	fsys, target, err := o.resolve(name)
+func (m mountFS) Stat(name string) (fs.FileInfo, error) {
+	target, err := m.resolve(name)
 	if err != nil {
 		return nil, &fs.PathError{Op: "stat", Path: name, Err: err}
 	}
-	return fs.Stat(fsys, target)
+	return fs.Stat(m.fsys, target)
 }
 
 // isCanonicalFeature reports whether a feature URI from the run is one of the
 // canonical assets rather than an adopter's extension.
 //
 // The URI is the path godog parsed the file from, so this is the partition
-// established by featureSources and nothing more subtle.
+// established by canonicalFeatures and extensionFeatures and nothing more
+// subtle.
 func isCanonicalFeature(uri string) bool {
 	return strings.HasPrefix(uri, featuresPath+"/")
 }

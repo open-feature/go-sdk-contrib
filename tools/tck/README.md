@@ -111,6 +111,21 @@ rather than local policy, so a scenario that is flaky immediately after a contro
 the backend's control API. Mixing the Compose and manual paths is refused rather than silently
 resolved.
 
+## When a run passes
+
+A run gives two results, and `tck.Run` fails the test when either one fails:
+
+| Result | Subtest | Fails when |
+| --- | --- | --- |
+| conformance | `TestX/conformance` | a basic scenario, or one whose capabilities are all claimed, failed or did not run |
+| own tests | `TestX/own_tests` | an extension scenario failed or did not run, an extension step is undefined, or an extension file does not load |
+
+Both are printed with their tally, passed or not. Only the capability gate may skip a canonical
+scenario, so a `-run` selection that leaves some out fails, and a failure stays a failure: a hook that
+turns one into `godog.ErrSkip` still fails the run. A claim is the only way past a capability
+scenario, and there is no switch that lets a partial or failing run pass. [Appendix F's "When a run
+passes"][appendix-f-passes] is the rule.
+
 ## Declaring capabilities
 
 Each scenario exercising an optional part of the contract carries a Gherkin tag, and a provider
@@ -354,9 +369,11 @@ tck.Run(t,
 ```
 
 `tck.WithFeatures` takes any `fs.FS`; every `.feature` file in it is picked up, and a filesystem
-holding none is refused rather than quietly running the canonical suite alone. `tck.WithSteps` is
-called after the TCK's own step definitions, so an extension step sees the same scenario context and
-hooks. It reaches the provider under test through **`tck.ClientFromContext(ctx)`** — the provider is
+holding none fails the own tests rather than quietly running the canonical suite alone. Your
+scenarios run apart from the canonical ones and are reported as the own tests (see [When a run
+passes](#when-a-run-passes)). `tck.WithSteps` is called for each of them after the TCK's own step
+definitions, so an extension step sees the same scenario context; its steps and hooks never reach a
+canonical scenario. It reaches the provider under test through **`tck.ClientFromContext(ctx)`** — the provider is
 registered under a suite-scoped domain the adopter never names, and a step that built a client of its
 own would be testing a different provider.
 
@@ -509,6 +526,7 @@ already depends on cache invalidation working, without saying so.
 [appendix-a]: https://github.com/open-feature/spec/blob/main/specification/appendix-a-included-utilities.md
 [assets]: https://github.com/open-feature/spec/blob/main/specification/assets/provider-tck/README.md
 [appendix-f]: https://github.com/open-feature/spec/blob/main/specification/appendix-f-provider-conformance.md
+[appendix-f-passes]: https://github.com/open-feature/spec/blob/main/specification/appendix-f-provider-conformance.md#when-a-run-passes
 [appendix-f-caps]: https://github.com/open-feature/spec/blob/main/specification/appendix-f-provider-conformance.md#capabilities
 [appendix-f-ci]: https://github.com/open-feature/spec/blob/main/specification/appendix-f-provider-conformance.md#running-the-suite-in-ci
 [appendix-f-control]: https://github.com/open-feature/spec/blob/main/specification/appendix-f-provider-conformance.md#the-control-api

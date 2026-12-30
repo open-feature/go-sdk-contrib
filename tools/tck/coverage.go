@@ -6,6 +6,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"testing"
 
 	"github.com/cucumber/godog"
 	messages "github.com/cucumber/messages/go/v34"
@@ -42,20 +43,30 @@ func (s canonicalScenario) String() string {
 	return fmt.Sprintf("%s: %s", s.uri, s.name)
 }
 
-// canonicalPickles is every scenario of the canonical set.
-func canonicalPickles() ([]*godog.Scenario, error) {
-	features, err := godog.TestSuite{
-		// No tag filter, which is what makes this the whole canonical set
-		// rather than whatever the run happened to select.
-		Options: &godog.Options{FS: assets, Paths: []string{featuresPath}},
+// picklesOf is every scenario of a set of feature files, parsed by godog's own
+// parser.
+func picklesOf(features featureSet) ([]*godog.Scenario, error) {
+	parsed, err := godog.TestSuite{
+		// No tag filter, which is what makes this the whole set rather than
+		// whatever the run happens to select.
+		Options: &godog.Options{FS: features.fsys, Paths: features.paths},
 	}.RetrieveFeatures()
 	if err != nil {
 		return nil, err
 	}
 
 	var pickles []*godog.Scenario
-	for _, feature := range features {
+	for _, feature := range parsed {
 		pickles = append(pickles, feature.Pickles...)
+	}
+	return pickles, nil
+}
+
+// canonicalPickles is every scenario of the canonical set.
+func canonicalPickles() ([]*godog.Scenario, error) {
+	pickles, err := picklesOf(canonicalFeatures())
+	if err != nil {
+		return nil, err
 	}
 
 	if len(pickles) == 0 {
@@ -130,25 +141,25 @@ func checkEveryCapabilityGates() error {
 	return errors.Join(dead...)
 }
 
-// checkCanonicalCoverage fails the suite unless every canonical scenario ran or
-// was declined by the capability gate.
-func (r *runner) checkCanonicalCoverage() {
+// checkCanonicalCoverage fails the conformance result unless every canonical
+// scenario ran or was declined by the capability gate.
+func (r *runner) checkCanonicalCoverage(t *testing.T, p *phase) {
 	expected, err := canonicalExpectation()
 	if err != nil {
-		r.t.Errorf("tck [%s]: could not establish which canonical scenarios this run "+
+		t.Errorf("tck [%s]: could not establish which canonical scenarios this run "+
 			"should have executed, so its result cannot be trusted: %v", r.cfg.Name, err)
 		return
 	}
 
 	r.mu.Lock()
-	gaps := canonicalGaps(expected, r.results)
+	gaps := canonicalGaps(expected, p.results)
 	r.mu.Unlock()
 
 	if len(gaps) == 0 {
 		return
 	}
 
-	r.t.Errorf("tck [%s]: %d canonical scenario(s) did not run, so this is not a "+
+	t.Errorf("tck [%s]: %d canonical scenario(s) did not run, so this is not a "+
 		"conformance run:\n%s\n"+
 		"Every scenario in the embedded assets under %s has to run. One the provider does not "+
 		"support is declined through tck.WithCapabilities, which lists it as skipped with its "+
@@ -263,4 +274,31 @@ func smallestAdditions(options [][]Capability) string {
 		}
 	}
 	return strings.Join(alternatives, ", or ")
+}
+
+// checkExtensionCoverage fails the own tests unless every extension scenario
+// ran, whatever its outcome. One a -run selector left out has no result.
+func (r *runner) checkExtensionCoverage(t *testing.T, p *phase, expected []*godog.Scenario) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	ran := map[canonicalScenario]int{}
+	for _, result := range p.results {
+		ran[canonicalScenario{uri: result.uri, name: result.name}]++
+	}
+
+	var missing []string
+	for _, pickle := range expected {
+		key := canonicalScenario{uri: pickle.Uri, name: pickle.Name}
+		if ran[key] == 0 {
+			missing = append(missing, "  - "+key.String())
+			continue
+		}
+		ran[key]--
+	}
+	if len(missing) > 0 {
+		sort.Strings(missing)
+		t.Errorf("tck [%s]: %d extension scenario(s) did not run, so the own tests have no "+
+			"complete result:\n%s", r.cfg.Name, len(missing), strings.Join(missing, "\n"))
+	}
 }
