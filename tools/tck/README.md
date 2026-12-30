@@ -39,8 +39,8 @@ func TestMyProviderConformance(t *testing.T) {
 		tck.WithUnavailableProvider(func(context.Context) (openfeature.FeatureProvider, error) {
 			return myprovider.New("localhost", 9999), nil
 		}),
-		tck.WithCapabilities(tck.Events, tck.ConfigurationChange, tck.Lifecycle, tck.Object, tck.NumericCoercion,
-			tck.LargeIntegers),
+		tck.WithCapabilities(tck.Events, tck.ConfigurationChange, tck.Lifecycle, tck.UnavailableInit, tck.Object,
+			tck.NumericCoercion, tck.LargeIntegers),
 	)
 }
 ```
@@ -127,9 +127,24 @@ left unclaimed whose scenarios alone test a `MUST` is marked: `@lifecycle` (requ
 scenario, so a `-run` selection that leaves some out fails. A run-integrity check that fails, such as
 a changed asset set or a reserved or unknown tag on a collected scenario, means there is **no result**:
 the test fails before any scenario runs. A failure stays a failure: a hook that
-turns one into `godog.ErrSkip` still fails the run. A claim is the only way past a capability
-scenario, and there is no switch that lets a partial or failing run pass. [Appendix F's "When a run
+turns one into `godog.ErrSkip` still fails the run. Leaving a capability unclaimed is the only
+way to skip its scenarios, and there is no switch that lets a partial or failing run pass. [Appendix F's "When a run
 passes"][appendix-f-passes] is the rule.
+
+**Go cannot detect three ways of running nothing**, so whatever runs the suite has to: a `-run` or
+`-skip` that leaves out the whole test (`go test` then succeeds with "no tests to run"), a missing
+`-tags=tck` (the suite is not built, and only the guard test runs), and a `t.Skip` before `tck.Run`,
+`testing.Short()` included.
+
+### Coming from an earlier revision
+
+- Nothing is claimed by default and `AllCapabilities` is gone: list your claims. A claim no scenario
+  can test, such as `@events` alone, is refused.
+- A known deviation cannot name a claimed capability, and one for a basic scenario sets `Scenario`.
+- `WithSteps` steps and hooks apply to your extension scenarios only.
+- Subtests are `TestX/conformance/<scenario>` and `TestX/own_tests/<scenario>`.
+- The provider factory must return a new instance each time, and only HTTP 200 from the control API is
+  success.
 
 ## Declaring capabilities
 

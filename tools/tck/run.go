@@ -23,7 +23,7 @@ import (
 //	    tck.WithComposeFile("testdata/docker-compose.yaml"),
 //	    tck.WithBackendPorts(8013),
 //	    tck.WithProviderFromEndpoint(newProvider),
-//	    tck.WithCapabilities(tck.Events, tck.Object),
+//	    tck.WithCapabilities(tck.Object, tck.Lifecycle),
 //	)
 //
 // A provider with no backend supplies its own control and builds its provider

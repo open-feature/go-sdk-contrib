@@ -30,7 +30,7 @@
 //	        tck.WithUnavailableProvider(func(context.Context) (openfeature.FeatureProvider, error) {
 //	            return myprovider.New("localhost", 9999), nil
 //	        }),
-//	        tck.WithCapabilities(tck.Events, tck.Object),
+//	        tck.WithCapabilities(tck.Object, tck.Lifecycle, tck.UnavailableInit),
 //	    )
 //	}
 //

@@ -77,6 +77,7 @@ type composeConfig struct {
 //	    tck.WithUnavailableProvider(func(context.Context) (openfeature.FeatureProvider, error) {
 //	        return myprovider.New("localhost", 9999), nil
 //	    }),
+//	    tck.WithCapabilities(tck.Lifecycle, tck.UnavailableInit),
 //	)
 //
 // # The stack must not pin host ports

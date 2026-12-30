@@ -301,12 +301,14 @@ func WithFeatures(features fs.FS) Option {
 	return func(c *config) { c.ExtensionFeatures = features }
 }
 
-// WithSteps registers step definitions of your own.
+// WithSteps registers step definitions of your own, for your extension
+// scenarios only (see WithFeatures). Neither your steps nor your hooks reach a
+// canonical scenario, so without WithFeatures it has no effect.
 //
-// It is called during scenario initialisation, after the TCK's own steps, so
-// your definitions see the same scenario context and can use the same godog
-// hooks. Steps whose expressions collide with the TCK's are ambiguous to godog
-// and fail the scenario, so keep the wording distinct.
+// It is called for each extension scenario after the TCK's own steps, so your
+// definitions see the same scenario context and can use the same godog hooks.
+// Steps whose expressions collide with the TCK's are ambiguous to godog and
+// fail the scenario, so keep the wording distinct.
 //
 //	tck.WithSteps(func(ctx *godog.ScenarioContext) {
 //	    ctx.Step(`^the fractional bucket for "([^"]*)" is "([^"]*)"$`, theBucketIs)

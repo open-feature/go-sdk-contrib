@@ -1,6 +1,7 @@
 package tck
 
 import (
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -141,4 +142,77 @@ func capabilityConstants(t *testing.T) map[string]Capability {
 		}
 	}
 	return constants
+}
+
+// Every example of an adoption, in the README and in doc comments, has to be one
+// the suite accepts and runs as shown: its claims testable, and a factory for
+// an unavailable provider matched by the claim that uses it.
+func TestTheExamplesAreAdoptionsTheSuiteRuns(t *testing.T) {
+	examples := map[string]string{}
+	found := map[string]int{}
+	add := func(source, text string) {
+		for _, rest := range strings.Split(text, "tck.Run(")[1:] {
+			found[source]++
+			examples[fmt.Sprintf("%s example %d", source, found[source])] = uptoClosing(rest)
+		}
+	}
+
+	readme, err := os.ReadFile("README.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, block := range regexp.MustCompile("(?s)```go\n(.*?)```").FindAllStringSubmatch(string(readme), -1) {
+		add("README.md", block[1])
+	}
+	for _, name := range []string{"doc.go", "run.go", "compose.go", "config.go", "extensions.go"} {
+		file, err := parser.ParseFile(token.NewFileSet(), name, nil, parser.ParseComments)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, group := range file.Comments {
+			add(name, group.Text())
+		}
+	}
+	if len(examples) < 4 {
+		t.Fatalf("found only %d examples; this test can no longer read them", len(examples))
+	}
+
+	byName := capabilityConstants(t)
+	for source, example := range examples {
+		// An example that stops short of its claims says so with "...".
+		if strings.Contains(example, "...") {
+			continue
+		}
+		claimed := capabilitySet{}
+		if list := regexp.MustCompile(`tck\.WithCapabilities\(([^)]*)\)`).FindStringSubmatch(example); list != nil {
+			for _, m := range regexp.MustCompile(`tck\.([A-Z][A-Za-z]*)`).FindAllStringSubmatch(list[1], -1) {
+				claimed[byName[m[1]]] = struct{}{}
+			}
+		}
+		if err := checkClaimsAreTestable(claimed); err != nil {
+			t.Errorf("%s shows claims the suite refuses:\n%v", source, err)
+		}
+		if strings.Contains(example, "tck.WithUnavailableProvider(") && !claimed.has(UnavailableInit) {
+			t.Errorf("%s gives a provider for the @unavailable scenarios and does not claim "+
+				"tck.UnavailableInit, so none of them run", source)
+		}
+	}
+}
+
+// uptoClosing is the arguments of a call, given what follows its opening
+// parenthesis.
+func uptoClosing(rest string) string {
+	depth := 1
+	for i, r := range rest {
+		switch r {
+		case '(':
+			depth++
+		case ')':
+			depth--
+		}
+		if depth == 0 {
+			return rest[:i]
+		}
+	}
+	return rest
 }
