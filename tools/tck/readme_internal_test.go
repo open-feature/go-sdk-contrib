@@ -6,6 +6,7 @@ import (
 	"go/token"
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -71,4 +72,73 @@ func exportedNames(t *testing.T) map[string]bool {
 		}
 	}
 	return names
+}
+
+// A claim list copied from the README has to be one the suite accepts.
+func TestTheReadmeClaimsAreTestable(t *testing.T) {
+	readme, err := os.ReadFile("README.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	byName := capabilityConstants(t)
+
+	lists := regexp.MustCompile(`tck\.WithCapabilities\(([^)]*)\)`).FindAllStringSubmatch(string(readme), -1)
+	checked := 0
+	for _, list := range lists {
+		var claims []Capability
+		for _, m := range regexp.MustCompile(`tck\.([A-Z][A-Za-z]*)`).FindAllStringSubmatch(list[1], -1) {
+			c, ok := byName[m[1]]
+			if !ok {
+				t.Errorf("README.md claims tck.%s, which is no declarable capability", m[1])
+				continue
+			}
+			claims = append(claims, c)
+		}
+		if len(claims) == 0 {
+			continue
+		}
+		checked++
+		set, err := newCapabilitySet(claims)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := checkClaimsAreTestable(set); err != nil {
+			t.Errorf("README.md shows claims the suite refuses:\n%v", err)
+		}
+	}
+	if checked == 0 {
+		t.Fatal("found no claim list in the README; this test can no longer read it")
+	}
+}
+
+// capabilityConstants maps the Go name of each Capability constant to its value,
+// read from the source so that a new one needs no change here.
+func capabilityConstants(t *testing.T) map[string]Capability {
+	t.Helper()
+
+	file, err := parser.ParseFile(token.NewFileSet(), "capability.go", nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	constants := map[string]Capability{}
+	for _, decl := range file.Decls {
+		decl, ok := decl.(*ast.GenDecl)
+		if !ok || decl.Tok != token.CONST {
+			continue
+		}
+		for _, spec := range decl.Specs {
+			spec, ok := spec.(*ast.ValueSpec)
+			if !ok || len(spec.Values) != 1 {
+				continue
+			}
+			if literal, ok := spec.Values[0].(*ast.BasicLit); ok {
+				value, err := strconv.Unquote(literal.Value)
+				if err != nil {
+					t.Fatal(err)
+				}
+				constants[spec.Names[0].Name] = Capability(value)
+			}
+		}
+	}
+	return constants
 }

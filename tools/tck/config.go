@@ -356,11 +356,16 @@ func (c *config) validate() error {
 	caps, err := newCapabilitySet(c.Capabilities)
 	if err != nil {
 		problems = append(problems, err)
-	} else if caps.has(UnavailableInit) && c.NewUnavailableProvider == nil {
+		return errors.Join(problems...)
+	}
+	if err := checkClaimsAreTestable(caps); err != nil {
+		problems = append(problems, err)
+	}
+	if caps.has(UnavailableInit) && c.NewUnavailableProvider == nil {
 		problems = append(problems, errors.New(
-			"tck.WithCapabilities declares tck.UnavailableInit but no tck.WithUnavailableProvider was given: "+
+			"tck.WithCapabilities claims tck.UnavailableInit but no tck.WithUnavailableProvider was given: "+
 				"the @unavailable scenarios need a provider pointed at a backend that does not exist. "+
-				"Supply one, or remove the capability so those scenarios are skipped with a reason"))
+				"Supply one, or remove the claim so those scenarios are skipped as not claimed"))
 	}
 
 	return errors.Join(problems...)

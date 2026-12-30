@@ -628,7 +628,7 @@ func TestAnExtensionScenarioMayCarryAnyTag(t *testing.T) {
 // selection's error rather than the tck.WithUnavailableProvider one that the
 // default tck.declarableCapabilities() raises.
 func adopterTagConfig(opts ...Option) *config {
-	return validConfig(append([]Option{WithCapabilities(Events)}, opts...)...)
+	return validConfig(append([]Option{WithCapabilities(Object)}, opts...)...)
 }
 
 // adopterRunner builds a runner from a configuration that has been validated,

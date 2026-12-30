@@ -39,7 +39,8 @@ func TestMyProviderConformance(t *testing.T) {
 		tck.WithUnavailableProvider(func(context.Context) (openfeature.FeatureProvider, error) {
 			return myprovider.New("localhost", 9999), nil
 		}),
-		tck.WithCapabilities(tck.Events, tck.Lifecycle, tck.Object, tck.NumericCoercion, tck.LargeIntegers),
+		tck.WithCapabilities(tck.Events, tck.ConfigurationChange, tck.Lifecycle, tck.Object, tck.NumericCoercion,
+			tck.LargeIntegers),
 	)
 }
 ```
@@ -133,6 +134,9 @@ whether to claim one are [Appendix F's][appendix-f-caps]. This is the Go spellin
 only. Claim a capability when your provider supports all of it: one failing scenario of a claimed
 capability fails the run. List each claim out. There is no helper that claims all of them or all but
 some, so a capability added later is not claimed by accident.
+
+A claim that no canonical scenario can test is refused before the run, naming what to add.
+`@events` alone is one: both of its scenarios also need `@configuration-change` or `@stale`.
 
 Three of these are gated by an argument rather than by a gap in the specification, and are the ones
 most likely to be withheld by a provider that is doing nothing wrong. `@numeric-coercion` borrows

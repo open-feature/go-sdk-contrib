@@ -54,6 +54,9 @@ func TestInMemoryProvider(t *testing.T) {
 		//     integer-flag (10) as a float as well as the lossy
 		//     float-flag (0.5) — and the lossless direction is required too.
 		//
+		//   - Events: its only scenarios also need ConfigurationChange or Stale,
+		//     so there is nothing that would test the claim.
+		//
 		// LargeIntegers, Variants, StandardReasons, StringTyping,
 		// FullyTypedValues and Object are declared: it hands back the int64 it
 		// was seeded with, reports the variant name, reports STATIC for a
@@ -65,7 +68,6 @@ func TestInMemoryProvider(t *testing.T) {
 		// and attach a GENERAL resolution error to it, so all four rows failed
 		// on the empty error-code assertion. go-sdk#574 dropped the error.
 		WithCapabilities(
-			Events,
 			Object,
 			Variants,
 			LargeIntegers,

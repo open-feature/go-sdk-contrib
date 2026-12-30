@@ -3,6 +3,7 @@ package tck
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -166,4 +167,78 @@ func canonicalGaps(expected map[canonicalScenario]int, results []scenarioResult)
 	sort.Strings(gaps)
 
 	return gaps
+}
+
+// checkClaimsAreTestable refuses a claim that no canonical scenario can test.
+//
+// A scenario runs only when all its capabilities are claimed, so a claim whose
+// scenarios all need a second one, such as @events alone, would be a statement
+// the run never tests. The error names what to add.
+func checkClaimsAreTestable(claimed capabilitySet) error {
+	pickles, err := canonicalPickles()
+	if err != nil {
+		return fmt.Errorf("could not tell which claims the canonical scenarios can test: %w", err)
+	}
+
+	testable := capabilitySet{}
+	// missing lists, per claim, what each of its scenarios still needs.
+	missing := map[Capability][][]Capability{}
+	for _, pickle := range pickles {
+		var needs, unclaimed []Capability
+		for _, tag := range pickle.Tags {
+			capability, known := CapabilityForTag(tag.Name)
+			if !known {
+				continue
+			}
+			needs = append(needs, capability)
+			if !claimed.has(capability) {
+				unclaimed = append(unclaimed, capability)
+			}
+		}
+		for _, capability := range needs {
+			if len(unclaimed) == 0 {
+				testable[capability] = struct{}{}
+			} else {
+				missing[capability] = append(missing[capability], unclaimed)
+			}
+		}
+	}
+
+	var problems []error
+	for _, capability := range claimed.sorted() {
+		if testable.has(capability) {
+			continue
+		}
+		problems = append(problems, fmt.Errorf(
+			"tck.WithCapabilities claims %s, but no canonical scenario can test it with these "+
+				"claims, because each one needs more than that: add %s, or remove the claim",
+			capability, smallestAdditions(missing[capability])))
+	}
+	return errors.Join(problems...)
+}
+
+// smallestAdditions words the fewest capabilities whose claim lets one of the
+// scenarios run, each alternative once.
+func smallestAdditions(options [][]Capability) string {
+	fewest := 0
+	for _, option := range options {
+		if fewest == 0 || len(option) < fewest {
+			fewest = len(option)
+		}
+	}
+
+	var alternatives []string
+	for _, option := range options {
+		if len(option) != fewest {
+			continue
+		}
+		tags := make([]string, len(option))
+		for i, capability := range option {
+			tags[i] = capability.Tag()
+		}
+		if words := strings.Join(tags, " and "); !slices.Contains(alternatives, words) {
+			alternatives = append(alternatives, words)
+		}
+	}
+	return strings.Join(alternatives, ", or ")
 }
