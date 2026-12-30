@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -347,20 +348,14 @@ func TestReportNotWrittenByDefault(t *testing.T) {
 	}
 }
 
-// TestSpecRevisionIsRecorded pins the constant to the module the assets come from.
+// TestSpecRevisionIsRecorded pins the two constants to the module the assets
+// come from.
 //
-// SpecRevision is what lets a consumer know which questions a report answers,
-// and it is now written by hand: the assets arrive as a Go module, so there is
-// no sync step left to generate it, and no build-time source to derive it from
-// either (see revision.go). A hand-written constant can go stale in silence,
-// which is the one failure mode that leaves a report structurally valid and
-// semantically wrong — naming a revision the run did not use.
-//
-// So compare it against the only other place the revision is recorded, the
-// module pin in go.mod, which sits beside this package now that the package is
-// the module root. That file is inside the module, present in every clone
-// and in every module zip, so moving the pin without updating the constant
-// fails here rather than in a consumer's report.
+// They are written by hand: the assets arrive as a Go module, and a library
+// test binary carries no module information to derive them from. A constant
+// gone stale leaves a report structurally valid and naming questions the run did
+// not ask, so both are compared with go.mod's pin and the commit it was tagged
+// at.
 func TestSpecRevisionIsRecorded(t *testing.T) {
 	gomod, err := os.ReadFile("go.mod")
 	if err != nil {
@@ -380,9 +375,48 @@ func TestSpecRevisionIsRecorded(t *testing.T) {
 			tck.SpecModulePath)
 	}
 
-	if tck.SpecRevision != pinned {
-		t.Errorf("SpecRevision = %q but go.mod pins %s at %q; move the pin with `go get` and "+
-			"update SpecRevision to match", tck.SpecRevision, tck.SpecModulePath, pinned)
+	if want := "specification/assets/provider-tck/" + pinned; tck.SpecRelease != want {
+		t.Errorf("SpecRelease = %q, but go.mod pins %s", tck.SpecRelease, pinned)
+	}
+
+	out, err := exec.Command("go", "list", "-m", "-json", tck.SpecModulePath+"@"+pinned).Output()
+	if err != nil {
+		t.Fatalf("asking for the commit of %s: %v", pinned, err)
+	}
+	var module struct{ Origin *struct{ Hash string } }
+	if err := json.Unmarshal(out, &module); err != nil || module.Origin == nil {
+		t.Fatalf("go list does not say which commit %s is (%v):\n%s", pinned, err, out)
+	}
+	if tck.SpecRevision != module.Origin.Hash {
+		t.Errorf("SpecRevision = %q, but %s is commit %s", tck.SpecRevision, pinned, module.Origin.Hash)
+	}
+}
+
+// A report that says "unknown" for a version does not identify the run.
+func TestTheReportNamesRealVersions(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv(tck.ReportDirEnv, dir)
+
+	tck.Run(t,
+		tck.WithName("versions"),
+		tck.WithControl(tck.PlainMemoryControl{}),
+		tck.WithProvider(newCanonicalMemoryProvider),
+		tck.WithCapabilities(tck.Object),
+	)
+
+	report := readReport(t, filepath.Join(dir, "versions.json"))
+	sdk, err := exec.Command("go", "list", "-m", "-f", "{{.Version}}", "github.com/open-feature/go-sdk").Output()
+	if err != nil {
+		t.Fatalf("go list: %v", err)
+	}
+	if want := strings.TrimSpace(string(sdk)); report.SDK.Version != want {
+		t.Errorf("sdk.version = %q, want %q", report.SDK.Version, want)
+	}
+	if report.TCK.Version != tck.Version {
+		t.Errorf("tck.version = %q, want %q", report.TCK.Version, tck.Version)
+	}
+	if report.TCK.SpecRevision != tck.SpecRevision || report.TCK.SpecRelease != tck.SpecRelease {
+		t.Errorf("tck = %+v, want the spec revision and release", report.TCK)
 	}
 }
 

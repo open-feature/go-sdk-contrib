@@ -8,7 +8,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"runtime/debug"
 	"strings"
 )
 
@@ -177,11 +176,12 @@ func (r *runner) buildReport(location, digest string, conformance, own *phase) R
 			Language:      "go",
 			Configuration: r.cfg.Name,
 		},
-		SDK: ReportSDK{Name: goSDKModule, Version: sdkVersion()},
+		SDK: ReportSDK{Name: goSDKModule, Version: moduleVersion(goSDKModule)},
 		TCK: ReportTCK{
 			Implementation: tckImplementation,
 			Version:        tckVersion(),
 			SpecRevision:   SpecRevision,
+			SpecRelease:    SpecRelease,
 		},
 		Backend: ReportBackend{
 			Description: r.cfg.Control.Description(),
@@ -238,7 +238,6 @@ func (r *runner) observedProviderName() string {
 const (
 	goSDKModule       = "github.com/open-feature/go-sdk"
 	tckImplementation = "go-sdk-contrib/tools/tck"
-	tckModule         = "github.com/open-feature/go-sdk-contrib/tools/tck"
 )
 
 // writeReport emits the report if ReportDirEnv is set.
@@ -302,6 +301,12 @@ func (r *runner) writeReport(conformance, own *phase) {
 	sum := sha256.Sum256(results)
 	report := r.buildReport(location, "sha256:"+hex.EncodeToString(sum[:]), conformance, own)
 
+	if report.SDK.Version == "" {
+		r.t.Errorf("tck [%s]: no conformance report: the version of %s cannot be established, "+
+			"because go list -m did not answer", r.cfg.Name, goSDKModule)
+		return
+	}
+
 	data, err := json.MarshalIndent(report, "", "  ")
 	if err != nil {
 		r.t.Errorf("tck [%s]: could not encode the conformance report: %v", r.cfg.Name, err)
@@ -341,42 +346,4 @@ func reportBaseName(name string) string {
 		cleaned = "report"
 	}
 	return cleaned
-}
-
-// sdkVersion reports the go-sdk version this binary was built against.
-//
-// Read from the build info rather than declared, because a declared version is
-// a second place to be wrong: the report would keep claiming 1.14.0 after a
-// dependency bump moved the actual code underneath it.
-func sdkVersion() string {
-	return moduleVersion(goSDKModule)
-}
-
-func tckVersion() string {
-	return moduleVersion(tckModule)
-}
-
-func moduleVersion(path string) string {
-	info, ok := debug.ReadBuildInfo()
-	if !ok {
-		return "unknown"
-	}
-	if info.Main.Path == path && info.Main.Version != "" {
-		return info.Main.Version
-	}
-	for _, dep := range info.Deps {
-		if dep == nil || dep.Path != path {
-			continue
-		}
-		// A replace directive means the code being run is not the version the
-		// requirement names, and saying so is more useful than either version
-		// alone.
-		if dep.Replace != nil && dep.Replace.Version != "" {
-			return dep.Replace.Version
-		}
-		if dep.Version != "" {
-			return dep.Version
-		}
-	}
-	return "unknown"
 }

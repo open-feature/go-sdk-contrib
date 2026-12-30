@@ -670,7 +670,7 @@ func messagesMeta() *messages.Meta {
 // conforms to, which is the version of the module whose types produced it.
 func messagesProtocolVersion() string {
 	version := strings.TrimPrefix(moduleVersion(messagesModule), "v")
-	if version == "" || version == "unknown" {
+	if version == "" || version == "(devel)" {
 		return messagesProtocolVersionFallback
 	}
 	return version
