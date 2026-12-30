@@ -19,26 +19,19 @@ const eventBuffer = 16
 // the provider has been shut down.
 var errProviderShutdown = errors.New("provider has been shut down")
 
-// controllableProvider is an in-memory provider whose flag set can be changed
-// at runtime, emitting PROVIDER_CONFIGURATION_CHANGED when it is.
+// controllableProvider is an in-memory provider with a lifecycle, whose flags
+// can be changed one at a time, emitting PROVIDER_CONFIGURATION_CHANGED.
 //
 // # Why this type exists
 //
-// [Appendix A] of the specification requires an SDK's in-memory provider to
-// "support a means of updating the flag set, resulting in the emission of
-// PROVIDER_CONFIGURATION_CHANGED events". The Go SDK's
-// memprovider.InMemoryProvider does not: it has no update method, does not
-// implement openfeature.EventHandler, and does not implement
-// openfeature.StateHandler.
+// memprovider.InMemoryProvider can update its flag set and emit the event
+// ([Appendix A] of the specification), but it does not implement
+// openfeature.StateHandler, and UpdateFlags replaces the whole set and names
+// every key in the event.
 //
-// The TCK therefore ships the missing piece, wrapping the SDK's provider rather
-// than reimplementing it: every resolution decision — variants, reasons, type
-// matching, the FLAG_NOT_FOUND and TYPE_MISMATCH mapping — is still made by
-// memprovider.InMemoryProvider. Only the update-and-emit behaviour is added
-// here. That keeps this an honest reference for what the SDK's provider should
-// grow, rather than a second implementation that could disagree with it.
-//
-// Tracked as a Go SDK gap; see the README's "Findings" section.
+// This type wraps it rather than reimplementing it: every resolution decision —
+// variants, reasons, type matching, the FLAG_NOT_FOUND and TYPE_MISMATCH
+// mapping — is still made by memprovider.InMemoryProvider.
 //
 // # Pointer receiver, deliberately
 //
@@ -57,11 +50,9 @@ type controllableProvider struct {
 
 	// inner is rebuilt on every update rather than mutated in place.
 	//
-	// memprovider.InMemoryProvider keeps the map it was constructed with by
-	// reference and reads it without synchronisation, so mutating that map
-	// while an evaluation is in flight is a data race — one the race detector
-	// would report against the SDK rather than against this code. Rebuilding
-	// over a copied map keeps every reader on an immutable snapshot.
+	// Its own UpdateFlags would emit on a channel nobody reads, and would name
+	// every key. A new instance per update keeps every reader on an immutable
+	// snapshot.
 	inner *memprovider.InMemoryProvider
 
 	// flags is the current flag set, owned by this provider after construction.

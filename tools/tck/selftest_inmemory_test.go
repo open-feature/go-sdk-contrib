@@ -21,23 +21,24 @@ import (
 // It does not license providers that have a backend to test themselves this
 // way — see BackendControl.
 func TestInMemoryProvider(t *testing.T) {
+	control := &updatingMemoryControl{}
+
 	Run(t,
 		WithName("in-memory"),
-		WithControl(plainMemoryControl{}),
+		WithControl(control),
 		WithProvider(func(context.Context) (openfeature.FeatureProvider, error) {
 			flags, err := CanonicalFlagSet()
 			if err != nil {
 				return nil, err
 			}
-			return memprovider.NewInMemoryProvider(flags), nil
+			control.provider = memprovider.NewInMemoryProvider(flags)
+			return control.provider, nil
 		}),
 		// Every omission is a fact about memprovider rather than a
 		// convenience:
 		//
-		//   - ConfigurationChange: it cannot update its flag set or emit an
-		//     event at all — see plainMemoryControl.
 		//   - Stale and UnavailableInit: there is no connection to lose, which
-		//     is also why plainMemoryControl does not implement
+		//     is also why the control does not implement
 		//     ConnectionControl. The two omissions keep each other honest.
 		//   - Lifecycle: it does not implement openfeature.StateHandler, so the
 		//     SDK synthesises PROVIDER_READY for it and the readiness scenario
@@ -54,8 +55,9 @@ func TestInMemoryProvider(t *testing.T) {
 		//     integer-flag (10) as a float as well as the lossy
 		//     float-flag (0.5) — and the lossless direction is required too.
 		//
-		//   - Events: its only scenarios also need ConfigurationChange or Stale,
-		//     so there is nothing that would test the claim.
+		// Events and ConfigurationChange are declared: UpdateFlags, new in
+		// go-sdk v1.20.0, emits PROVIDER_CONFIGURATION_CHANGED. It names every
+		// flag key, old and new, not only the ones that differ.
 		//
 		// LargeIntegers, Variants, StandardReasons, StringTyping,
 		// FullyTypedValues and Object are declared: it hands back the int64 it
@@ -68,6 +70,8 @@ func TestInMemoryProvider(t *testing.T) {
 		// and attach a GENERAL resolution error to it, so all four rows failed
 		// on the empty error-code assertion. go-sdk#574 dropped the error.
 		WithCapabilities(
+			Events,
+			ConfigurationChange,
 			Object,
 			Variants,
 			LargeIntegers,
@@ -79,26 +83,35 @@ func TestInMemoryProvider(t *testing.T) {
 	)
 }
 
-// plainMemoryControl is the backend control for the SDK's in-memory provider.
+// plainMemoryControl is a backend control over memprovider.InMemoryProvider
+// that changes nothing, for tests that claim no ConfigurationChange.
 //
 // PrepareScenario is a no-op because the provider is rebuilt from
 // CanonicalFlagSet for every scenario, so each one already starts from an
 // untouched baseline.
-//
-// ChangeFlag cannot be implemented at all, and the error says why. The suite
-// above therefore leaves ConfigurationChange undeclared and the scenario is
-// reported as skipped with its reason; reaching this error would mean the
-// capability had been declared anyway.
 type plainMemoryControl struct{}
 
 func (plainMemoryControl) PrepareScenario(context.Context) error { return nil }
 
 func (plainMemoryControl) ChangeFlag(context.Context) error {
-	return errors.New(
-		"memprovider.InMemoryProvider cannot change its flag set: it exposes no update method and " +
-			"does not implement openfeature.EventHandler, so a configuration change can be neither " +
-			"applied nor signalled. Appendix A of the specification requires both. See " +
-			"controllableProvider for what the SDK's provider is missing")
+	return errors.New("this control changes no flags: the suite using it must not claim ConfigurationChange")
+}
+
+// updatingMemoryControl adds the flag change, through the provider's own
+// UpdateFlags. The suite sets provider to the instance it has just built.
+type updatingMemoryControl struct {
+	plainMemoryControl
+	provider *memprovider.InMemoryProvider
+}
+
+func (c *updatingMemoryControl) ChangeFlag(context.Context) error {
+	flags, err := CanonicalFlagSet()
+	if err != nil {
+		return err
+	}
+	flags[ChangingFlagKey] = changingFlag(changingChanged)
+	c.provider.UpdateFlags(flags)
+	return nil
 }
 
 func (plainMemoryControl) Description() string {

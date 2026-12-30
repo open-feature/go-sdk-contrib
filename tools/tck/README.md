@@ -513,12 +513,13 @@ provider suite, these point at the TCK rather than at a provider.
 | Suite | Subject | Why |
 | --- | --- | --- |
 | `TestInMemoryProvider` | `memprovider.InMemoryProvider` | reference adoption for a backend-less provider |
-| `TestControllableProvider` | the provider of `tck.InProcessControl` | the only one exercising the configuration-change path, and the only one implementing `openfeature.StateHandler` |
+| `TestControllableProvider` | the provider of `tck.InProcessControl` | the only one claiming `@lifecycle`; also the test of `InProcessControl` |
 | `TestMultiProvider` | `multi.Provider` wrapping **one** child | delegation must be transparent, and one child makes any difference from the suite above attributable to the multi-provider alone |
 
 All three pass every basic scenario, as Appendix F asks of a TCK's own self-tests. What they leave
 unclaimed follows from `memprovider` rather than from the suite. Only `TestControllableProvider`
-claims `@lifecycle`, because it is the only one whose `READY` the SDK did not manufacture; none claims
+claims `@lifecycle`: `memprovider` has no lifecycle of its own, and `TestMultiProvider` leaves it out
+on purpose (`selftest_multiprovider_test.go` says why). None claims
 `@numeric-coercion`, because `memprovider` type-asserts rather than converts and so refuses `10.0` as
 an integer as readily as `0.5`. All three claim `@string-typing` **and** `@fully-typed-values`, which
 is that same type assertion paying off rather than costing: a boolean, a number or a structure asked
@@ -526,15 +527,12 @@ for through the string accessor is refused rather than formatted. The split betw
 about backends that keep floats and structures as text, which no in-memory flag set is — it holds Go
 values, so there is no text representation for either to be mistaken for.
 
-One omission is a defect rather than an absence — `@configuration-change` ([go-sdk#530][gosdk-530]:
-no update method, which [Appendix A][appendix-a] requires) — and it is pinned by a test of its own.
-`TestInMemoryProvider` therefore does not claim `@events` either: its scenarios need
-`@configuration-change` or `@stale`.
+`TestInMemoryProvider` claims `@events` and `@configuration-change` through the provider's
+`UpdateFlags`, which emits the event [Appendix A][appendix-a] requires.
 
-`@disabled-flags` was the second until go-sdk v1.19.0, which carries the fix ([go-sdk#552][gosdk-552],
+All three claim `@disabled-flags` since go-sdk v1.19.0, which carries the fix ([go-sdk#552][gosdk-552],
 fixed by go-sdk#574): a disabled flag used to come back with the caller's default *and* a `GENERAL`
-error. All three suites declare it now, and its pinning test is gone — which is what a pinning test
-is for.
+error.
 
 The flag set they are seeded from is decoded from the specification's `canonical-flags.json` rather
 than transcribed, keeping the type each number was written with — `10` an `int64` flag and `10.0` a
@@ -567,6 +565,5 @@ already depends on cache invalidation working, without saying so.
 [appendix-f-impl]: https://github.com/open-feature/spec/blob/main/specification/appendix-f-provider-conformance.md#implementing-the-suite-in-a-language
 [appendix-f-nobackend]: https://github.com/open-feature/spec/blob/main/specification/appendix-f-provider-conformance.md#providers-with-no-backend
 [control-api]: https://github.com/open-feature/spec/blob/main/specification/assets/provider-tck/openapi/control-api.yaml
-[gosdk-530]: https://github.com/open-feature/go-sdk/issues/530
 [gosdk-552]: https://github.com/open-feature/go-sdk/issues/552
 [tracking]: https://github.com/open-feature/spec/issues/417

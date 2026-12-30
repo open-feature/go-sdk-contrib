@@ -10,15 +10,9 @@ import (
 // TestControllableProvider runs the conformance suite against the TCK's own
 // updatable in-memory provider.
 //
-// It exists because the SDK's in-memory provider cannot update a flag set or
-// emit events, so TestInMemoryProvider necessarily skips the
-// configuration-change scenarios. Without this suite the change-event step
-// definitions would ship with no coverage, and a break in them would first
-// surface in a containerised provider suite where it looks like a provider
-// defect.
-//
-// It is also the reference for an in-process control path where the provider
-// does support updates.
+// It covers what TestInMemoryProvider cannot: the @lifecycle scenarios, since
+// the SDK's in-memory provider does not implement openfeature.StateHandler. It
+// is also the test of InProcessControl.
 func TestControllableProvider(t *testing.T) {
 	control := NewInProcessControl()
 
@@ -28,8 +22,8 @@ func TestControllableProvider(t *testing.T) {
 		WithProvider(func(context.Context) (openfeature.FeatureProvider, error) {
 			return control.NewProvider()
 		}),
-		// ConfigurationChange is what this suite adds over
-		// TestInMemoryProvider, and it is the whole point of it. Stale and
+		// Lifecycle and Reinitialization are what this suite adds over
+		// TestInMemoryProvider. Stale and
 		// UnavailableInit stay undeclared: there is still no connection to
 		// lose, and InProcessControl does not implement
 		// ConnectionControl.
@@ -47,8 +41,8 @@ func TestControllableProvider(t *testing.T) {
 		// NumericCoercion and Targeting are omitted for the reasons given
 		// there, and LargeIntegers, Variants, StandardReasons, StringTyping,
 		// FullyTypedValues and DisabledFlags are declared for the same reasons
-		// in reverse. Wrapping changes nothing: this provider adds
-		// update-and-emit and delegates the rest.
+		// in reverse. Wrapping changes none of them: this provider adds
+		// lifecycle and a one-flag update and delegates resolution.
 		WithCapabilities(
 			Events,
 			Lifecycle,
