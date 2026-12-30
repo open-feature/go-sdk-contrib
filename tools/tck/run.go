@@ -132,11 +132,10 @@ type runner struct {
 	mu    sync.Mutex
 	skips []skippedScenario
 
-	// results is what became of each scenario, and gateReasons why the
-	// capability gate refused the ones it did, keyed by scenario id. See
-	// tally.go.
+	// results is what became of each scenario, and skipReasons why the suite
+	// refused the ones it did, keyed by scenario id. See tally.go.
 	results     []scenarioResult
-	gateReasons map[string]string
+	skipReasons map[string]skipReason
 }
 
 // skippedScenario records a scenario that did not run because the capability it
@@ -210,6 +209,7 @@ func (r *runner) beforeScenario(ctx context.Context, sc *godog.Scenario) (contex
 	// reporting it as one would put an adopter's selection into the conformance
 	// skip report.
 	if reason, skip := r.adopterTagSkip(sc); skip {
+		r.noteSkip(sc.Id, skipReason{text: reason})
 		return ctx, fmt.Errorf("%w: %s", godog.ErrSkip, reason)
 	}
 
@@ -217,9 +217,9 @@ func (r *runner) beforeScenario(ctx context.Context, sc *godog.Scenario) (contex
 		reason, inexpressible := capability.IsInexpressible()
 		r.recordSkip(sc.Name, capability, reason)
 		if inexpressible {
-			r.noteGateReason(sc.Id, fmt.Sprintf(
+			r.noteSkip(sc.Id, skipReason{byGate: true, text: fmt.Sprintf(
 				"requires %s, which the Go SDK cannot express, so this says nothing about the provider",
-				capability.Tag()))
+				capability.Tag())})
 			return ctx, fmt.Errorf(
 				"%w: scenario requires capability %s (Gherkin tag %s), which the Go SDK cannot express: %s. "+
 					"This skip says nothing about the provider under test -- no provider written against this "+
@@ -227,8 +227,8 @@ func (r *runner) beforeScenario(ctx context.Context, sc *godog.Scenario) (contex
 					"it to adopters. Declared capabilities: %s",
 				godog.ErrSkip, capability, capability.Tag(), reason, formatCapabilities(r.caps.sorted()))
 		}
-		r.noteGateReason(sc.Id, fmt.Sprintf(
-			"requires %s, which this provider does not declare", capability.Tag()))
+		r.noteSkip(sc.Id, skipReason{byGate: true, text: fmt.Sprintf(
+			"requires %s, which this provider does not declare", capability.Tag())})
 		return ctx, fmt.Errorf(
 			"%w: scenario requires capability %s (Gherkin tag %s), which this provider does not declare. Declared capabilities: %s",
 			godog.ErrSkip, capability, capability.Tag(), formatCapabilities(r.caps.sorted()))

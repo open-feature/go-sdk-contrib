@@ -30,9 +30,14 @@ type scenarioResult struct {
 	uri, name string
 	outcome   scenarioOutcome
 
-	// reason says why a skipped scenario was skipped, and byGate that the
-	// capability gate did it.
-	reason string
+	// skip says why a skipped scenario was skipped.
+	skip skipReason
+}
+
+// skipReason is why the suite refused a scenario. byGate marks the capability
+// gate, as opposed to the adopter's own tag selection.
+type skipReason struct {
+	text   string
 	byGate bool
 }
 
@@ -69,25 +74,26 @@ func (r *runner) recordResult(trace *stepTrace) godog.AfterScenarioHook {
 			result.outcome = outcomeFailed
 		case trace.skipped || errors.Is(err, godog.ErrSkip):
 			result.outcome = outcomeSkipped
-			result.reason, result.byGate = r.gateReasons[sc.Id]
-			if !result.byGate {
-				result.reason = "skipped by a step or hook outside the capability gate"
+			reason, recorded := r.skipReasons[sc.Id]
+			if !recorded {
+				reason.text = "skipped by a step or hook of the suite's own"
 			}
+			result.skip = reason
 		}
 		r.results = append(r.results, result)
 		return ctx, nil
 	}
 }
 
-// noteGateReason records why the capability gate refused a scenario. The map is
-// created on first use because tests build the runner as a struct literal.
-func (r *runner) noteGateReason(scenarioID, reason string) {
+// noteSkip records why the suite refused a scenario. The map is created on
+// first use because tests build the runner as a struct literal.
+func (r *runner) noteSkip(scenarioID string, reason skipReason) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.gateReasons == nil {
-		r.gateReasons = map[string]string{}
+	if r.skipReasons == nil {
+		r.skipReasons = map[string]skipReason{}
 	}
-	r.gateReasons[scenarioID] = reason
+	r.skipReasons[scenarioID] = reason
 }
 
 // printTally writes how many scenarios passed, failed and were skipped, and why
@@ -109,7 +115,7 @@ func (r *runner) printTally(out io.Writer) {
 		if result.outcome != outcomeSkipped {
 			continue
 		}
-		line := fmt.Sprintf("%s: %s", result.name, result.reason)
+		line := fmt.Sprintf("%s: %s", result.name, result.skip.text)
 		if times[line] == 0 {
 			skipped = append(skipped, line)
 		}

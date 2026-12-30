@@ -149,8 +149,47 @@ func TestTheTallyCountsFailedAndSelfSkippedScenarios(t *testing.T) {
 			"is %d passed, %d failed, %d skipped; want %d, 1, %d",
 			mixedPassed, mixedFailed, mixedSkipped, passed+1, skipped+1)
 	}
-	want := "skipped skips itself: skipped by a step or hook outside the capability gate"
+	want := "skipped skips itself: skipped by a step or hook of the suite's own"
 	if !strings.Contains(output, want) {
 		t.Errorf("want %q in:\n%s", want, output)
+	}
+}
+
+func TestHelperTagSelectionSuite(t *testing.T) {
+	onlyAsHelper(t)
+	inMemorySuite(t,
+		vendorFeature(`
+  @mine
+  Scenario: selected
+    Given a vendor step that passes
+  @mine @parked
+  Scenario: parked
+    Given a vendor step that passes
+  Scenario: somebody else's
+    Given a vendor step that passes
+`),
+		WithSteps(func(ctx *godog.ScenarioContext) {
+			ctx.Step(`^a vendor step that passes$`, func() error { return nil })
+		}),
+		WithIncludeTags("@mine"),
+		WithExcludeTags("@parked"),
+	)
+}
+
+// A scenario the adopter's tag selection leaves out says so next to the result,
+// as one the capability gate refuses does.
+func TestASkipByAdopterTagNamesTheTag(t *testing.T) {
+	output, err := runHelper(t, "TestHelperTagSelectionSuite")
+	if err != nil {
+		t.Fatalf("the helper suite failed: %v\n%s", err, output)
+	}
+
+	for _, want := range []string{
+		"skipped parked: extension scenario carries @parked, which tck.WithExcludeTags names",
+		"skipped somebody else's: extension scenario carries none of @mine, which tck.WithIncludeTags requires",
+	} {
+		if !strings.Contains(output, want) {
+			t.Errorf("want %q in:\n%s", want, output)
+		}
 	}
 }
