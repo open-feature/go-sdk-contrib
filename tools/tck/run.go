@@ -122,7 +122,8 @@ func Run(t *testing.T, opts ...Option) {
 	// requested. It costs one buffer, and the alternative is a code path that
 	// only ever runs in CI.
 	registerMessagesFormatter()
-	if !installMessagesSink(cfg.Name, &messagesSink{out: runStream{r}, skipReason: r.skipReason, outcome: r.streamOutcome}) {
+	if !installMessagesSink(cfg.Name, &messagesSink{out: runStream{r}, skipReason: r.skipReason,
+		outcome: r.streamOutcome, parsed: r.parsedFeatures, leftOut: r.adopterTagSkip}) {
 		none("two suites named %q are running at once; suite names must be unique within a test "+
 			"binary, since they also scope the OpenFeature domain and the report filenames", cfg.Name)
 	}
@@ -160,6 +161,10 @@ type phase struct {
 
 	// messages is the run's Cucumber Messages stream. See messages.go.
 	messages lockedBuffer
+
+	// parsed is the run's feature files, where the suite's tags can leave
+	// scenarios of them out of the run.
+	parsed []parsedFeature
 
 	// ran is set once the phase's subtest ran, and passed is its outcome.
 	ran, passed bool
@@ -253,6 +258,13 @@ func (r *runner) runOwnTests(t *testing.T, p *phase) {
 		return
 	}
 
+	// The same files once more, kept by feature, for the report's stream.
+	p.parsed, err = parsedFeaturesOf(features)
+	if err != nil {
+		t.Errorf("tck [%s]: an extension feature file could not be loaded: %v", r.cfg.Name, err)
+		return
+	}
+
 	if len(expected) == 0 {
 		p.complete = true
 		t.Errorf("tck [%s]: the extension feature files hold no scenario, so there is nothing to "+
@@ -319,6 +331,13 @@ func (r *runner) current() *phase {
 		r.phase = &phase{}
 	}
 	return r.phase
+}
+
+// parsedFeatures is the feature files of the run in progress, for the stream.
+func (r *runner) parsedFeatures() []parsedFeature {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.current().parsed
 }
 
 // streamOutcome is what a scenario of the run in progress counts as where that

@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	"github.com/cucumber/godog"
 	messages "github.com/cucumber/messages/go/v34"
@@ -32,6 +33,11 @@ func streamEnvelopes(t *testing.T, dir, output string) []*messages.Envelope {
 	if err != nil {
 		t.Fatalf("no results: %v\n%s", err, output)
 	}
+	return envelopesOf(t, data)
+}
+
+func envelopesOf(t *testing.T, data []byte) []*messages.Envelope {
+	t.Helper()
 	var envelopes []*messages.Envelope
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	for decoder.More() {
@@ -64,6 +70,30 @@ func TestHelperOwnSkipSuite(t *testing.T) {
 		}))
 }
 
+// An exclude tag that takes part of one file and all of another, and one that
+// takes everything.
+func excludingSuite(t *testing.T, files fstest.MapFS) {
+	inMemorySuite(t, WithFeatures(files), passingStep(), WithExcludeTags("@parked"))
+}
+
+var (
+	partlyParked = &fstest.MapFile{Data: []byte("Feature: partly\n" +
+		"  Scenario: kept\n    Given a vendor step that passes\n" +
+		"  @parked\n  Scenario: parked\n    Given a vendor step that passes\n")}
+	whollyParked = &fstest.MapFile{Data: []byte("@parked\nFeature: wholly\n" +
+		"  Scenario: gone\n    Given a vendor step that passes\n")}
+)
+
+func TestHelperExcludingSomeSuite(t *testing.T) {
+	onlyAsHelper(t)
+	excludingSuite(t, fstest.MapFS{"partly.feature": partlyParked, "wholly.feature": whollyParked})
+}
+
+func TestHelperExcludingAllSuite(t *testing.T) {
+	onlyAsHelper(t)
+	excludingSuite(t, fstest.MapFS{"wholly.feature": whollyParked})
+}
+
 // The stream is one run of Cucumber Messages over both results: every id is its
 // own, and every scenario's outcome is the one the suite counted, including a
 // failure godog reports as a skip or a pass.
@@ -77,6 +107,8 @@ func TestTheStreamAgreesWithTheTallies(t *testing.T) {
 		"TestHelperStepHookReports",
 		"TestHelperPendingStepSuite",
 		"TestHelperOwnSkipSuite",
+		"TestHelperExcludingSomeSuite",
+		"TestHelperExcludingAllSuite",
 	} {
 		t.Run(helper, func(t *testing.T) {
 			output, dir, _ := reportedRun(t, helper)

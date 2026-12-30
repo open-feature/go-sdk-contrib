@@ -128,6 +128,43 @@ type messagesSink struct {
 	// or a pass when a hook answers it with godog.ErrSkip or reports it where
 	// godog no longer looks, and the stream has to agree with the result.
 	outcome func(pickleID string) (messages.TestStepResultStatus, string)
+	// parsed is every feature file of the run in progress, and leftOut why a
+	// scenario of them was not to run. godog drops what its tag filter leaves
+	// out before a formatter hears of it, a whole file included, and the stream
+	// has to show those as skipped. Nil where nothing can be left out.
+	parsed  func() []parsedFeature
+	leftOut func(pickle *messages.Pickle) (string, bool)
+}
+
+// parsedFeature is one feature file as godog parses it.
+type parsedFeature struct {
+	document *messages.GherkinDocument
+	uri      string
+	content  []byte
+	pickles  []*messages.Pickle
+}
+
+// parsedFeaturesOf parses the feature files of a run with no tag filter. godog
+// numbers every parse of the same files the same way, before it filters, so
+// these pickles have the ids the run's have.
+func parsedFeaturesOf(features featureSet) ([]parsedFeature, error) {
+	found, err := godog.TestSuite{
+		Options: &godog.Options{FS: features.fsys, Paths: features.paths},
+	}.RetrieveFeatures()
+	if err != nil {
+		return nil, err
+	}
+
+	parsed := make([]parsedFeature, 0, len(found))
+	for _, feature := range found {
+		parsed = append(parsed, parsedFeature{
+			document: feature.GherkinDocument,
+			uri:      feature.Uri,
+			content:  feature.Content,
+			pickles:  feature.Pickles,
+		})
+	}
+	return parsed, nil
 }
 
 var (
@@ -263,6 +300,11 @@ func (f *messagesFormatter) Feature(document *messages.GherkinDocument, uri stri
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
+	f.addFeature(document, uri, content)
+}
+
+// addFeature is Feature for a caller that holds the lock.
+func (f *messagesFormatter) addFeature(document *messages.GherkinDocument, uri string, content []byte) {
 	if f.seenFeature[uri] {
 		return
 	}
@@ -298,6 +340,11 @@ func (f *messagesFormatter) Pickle(pickle *messages.Pickle) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
+	f.addPickle(pickle)
+}
+
+// addPickle is Pickle for a caller that holds the lock.
+func (f *messagesFormatter) addPickle(pickle *messages.Pickle) {
 	if pickle == nil || f.seenPickle[pickle.Id] {
 		return
 	}
@@ -435,6 +482,7 @@ func (f *messagesFormatter) Summary() {
 	if f.sink == nil || f.sink.out == nil {
 		return
 	}
+	f.addLeftOut()
 
 	envelopes := make([]*messages.Envelope, 0, len(f.static)+4*len(f.order)+3)
 
@@ -542,6 +590,31 @@ func (f *messagesFormatter) Summary() {
 			// its own error is the one thing here with nowhere to go.
 			_, _ = fmt.Fprintf(f.sink.out, "\n")
 			return
+		}
+	}
+}
+
+// addLeftOut adds the scenarios godog never announced, as skipped with their
+// reason. One that was not announced and was to run stays missing: that run is
+// partial. The caller holds the lock.
+func (f *messagesFormatter) addLeftOut() {
+	if f.sink.parsed == nil || f.sink.leftOut == nil {
+		return
+	}
+	for _, feature := range f.sink.parsed() {
+		for _, pickle := range feature.pickles {
+			if f.seenPickle[pickle.Id] {
+				continue
+			}
+			reason, leftOut := f.sink.leftOut(pickle)
+			if !leftOut {
+				continue
+			}
+			f.addFeature(feature.document, feature.uri, feature.content)
+			f.addPickle(pickle)
+			for _, step := range f.cases[pickle.Id].steps {
+				step.status, step.message, step.reported = messages.TestStepResultStatus_SKIPPED, reason, true
+			}
 		}
 	}
 }

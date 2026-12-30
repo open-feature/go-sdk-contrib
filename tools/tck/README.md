@@ -586,7 +586,8 @@ name before it does anything else, so a suite that ran never leaves an older rep
 
 The stream shows each scenario with the outcome the suite counted. The canonical scenarios and the
 own tests are two godog runs; their streams are joined into one, and the second run's ids carry the
-prefix `own-`. A capability-gated scenario is in it as `SKIPPED` with its reason.
+prefix `own-`. A capability-gated scenario is in it as `SKIPPED` with its reason, and so is one the
+suite's tags leave out, a whole feature file of them included.
 
 ### Why Cucumber Messages, and why this exists in Go first
 
