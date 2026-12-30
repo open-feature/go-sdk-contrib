@@ -55,7 +55,7 @@ wiring:
 
 - **Connection via TargetUri, RPC:** the RPC resolver does not dial an `envoy://` target; the e2e
   suite excludes `@targetURI` for RPC for the same reason.
-- **Four metadata scenarios, in-process:** integer metadata comes back as `float64`.
+- **Three metadata scenarios, in-process:** integer metadata comes back as `float64`.
 
 [tck-extensions]: https://github.com/open-feature/flagd-testbed/tree/main/tck-extensions
 
