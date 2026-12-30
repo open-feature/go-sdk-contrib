@@ -2,6 +2,7 @@ package tck
 
 import (
 	"context"
+	"errors"
 	"reflect"
 	"strings"
 	"testing"
@@ -265,5 +266,47 @@ func TestAssertingMetadataBeforeAnyEvaluationNamesTheMissingStep(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "the flag was evaluated with details") {
 		t.Errorf("the failure does not name the step that is missing: %v", err)
+	}
+}
+
+// failingBeforeHook fails before a flag is resolved.
+type failingBeforeHook struct{ openfeature.UnimplementedHook }
+
+func (failingBeforeHook) Before(context.Context, openfeature.HookContext,
+	openfeature.HookHints,
+) (*openfeature.EvaluationContext, error) {
+	return nil, errors.New("the provider's before hook failed")
+}
+
+type failingHookProvider struct{ openfeature.NoopProvider }
+
+func (failingHookProvider) Hooks() []openfeature.Hook {
+	return []openfeature.Hook{failingBeforeHook{}}
+}
+
+// The SDK returns a before hook's error without an error code, so an empty code
+// alone does not mean the evaluation succeeded.
+func TestAnEmptyErrorCodeAlsoRequiresNoError(t *testing.T) {
+	ctx := stepContext(t, WithProvider(func(context.Context) (openfeature.FeatureProvider, error) {
+		return failingHookProvider{}, nil
+	}))
+
+	ctx, err := aStableProvider(ctx)
+	if err != nil {
+		t.Fatalf("registering: %v", err)
+	}
+	if err := aFlagWithKeyAndDefault(ctx, "Boolean", "boolean-flag", "false"); err != nil {
+		t.Fatal(err)
+	}
+	if err := theFlagWasEvaluatedWithDetails(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	err = theErrorCodeShouldBe(ctx, "")
+	if err == nil {
+		t.Fatal(`an evaluation that returned an error satisfied the error-code should be ""`)
+	}
+	if !strings.Contains(err.Error(), "before hook failed") {
+		t.Errorf("the failure does not name the returned error: %v", err)
 	}
 }

@@ -313,7 +313,8 @@ func theReasonShouldBe(ctx context.Context, expected string) error {
 }
 
 // theErrorCodeShouldBe asserts the reported error code, where the empty string
-// means no error code at all.
+// means the evaluation succeeded: no error code, and no error returned. The SDK
+// returns a before hook's error without a code.
 func theErrorCodeShouldBe(ctx context.Context, expected string) error {
 	state, err := stateFrom(ctx)
 	if err != nil {
@@ -334,6 +335,10 @@ func theErrorCodeShouldBe(ctx context.Context, expected string) error {
 				expected)
 		}
 		return fmt.Errorf("error-code was %q, expected %q", result.errorCode, expected)
+	}
+	if expected == "" && result.err != nil {
+		return fmt.Errorf("no error-code was reported, but the evaluation returned an error: %w",
+			result.err)
 	}
 	return nil
 }
