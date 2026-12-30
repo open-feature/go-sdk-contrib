@@ -57,7 +57,8 @@ const assetsModulePath = "github.com/open-feature/spec/specification/assets/prov
 //
 // Moving the pin changes this constant. TestTheCanonicalAssetsMatchTheirDigest
 // prints the value to paste in.
-const canonicalAssetsDigest = "47bd565367f60d1df83c211aa799d54c1955e17232423aee7f304004ea8df681"
+// A variable only so that a test can make the check fail.
+var canonicalAssetsDigest = "47bd565367f60d1df83c211aa799d54c1955e17232423aee7f304004ea8df681"
 
 // assetsDigest fingerprints the embedded conformance artifacts.
 //

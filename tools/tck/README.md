@@ -124,7 +124,9 @@ Both are printed with their tally, passed or not, after the claims: the capabili
 claimed and not expressible in Go, the type of backend control and any known deviations. A capability
 left unclaimed whose scenarios alone test a `MUST` is marked: `@lifecycle` (requirements 2.8.2 and
 2.8.3), `@unavailable` (2.8.3) and `@object` (2.2.2.1). The run does not fail for it. Only the capability gate may skip a canonical
-scenario, so a `-run` selection that leaves some out fails, and a failure stays a failure: a hook that
+scenario, so a `-run` selection that leaves some out fails. A run-integrity check that fails, such as
+a changed asset set or a reserved or unknown tag on a collected scenario, means there is **no result**:
+the test fails before any scenario runs. A failure stays a failure: a hook that
 turns one into `godog.ErrSkip` still fails the run. A claim is the only way past a capability
 scenario, and there is no switch that lets a partial or failing run pass. [Appendix F's "When a run
 passes"][appendix-f-passes] is the rule.

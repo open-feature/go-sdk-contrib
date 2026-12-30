@@ -43,6 +43,11 @@ import (
 // claimed has produced one; a scenario filtered out of the run has not, and a
 // report describing a subset of the canonical set is not a conformance result.
 //
+// A run-integrity check that fails — a changed asset set, a capability that
+// gates nothing, a reserved or unknown tag on a collected scenario, or a check
+// that cannot be performed — means there is no result at all: the test fails
+// before any scenario runs.
+//
 // Scenarios run serially, and that is enforced rather than merely preferred.
 // Backend state — which flags are seeded, whether the backend is reachable — is
 // global to the suite, so concurrent scenarios corrupt each other: one
@@ -55,12 +60,8 @@ func Run(t *testing.T, opts ...Option) {
 	// In force where the scenarios execute rather than only in this module's
 	// own tests, which is why it is here and not in a _test.go file. See
 	// canonicalAssetsDigest.
-	if err := verifyCanonicalAssets(); err != nil {
-		t.Fatalf("tck: %v", err)
-	}
-
-	if err := checkEveryCapabilityGates(); err != nil {
-		t.Fatalf("tck: %v", err)
+	if err := checkAssets(); err != nil {
+		t.Fatalf("tck: no result, a run-integrity check failed: %v", err)
 	}
 
 	cfg := newConfig(opts)
@@ -72,6 +73,10 @@ func Run(t *testing.T, opts ...Option) {
 	caps, err := newCapabilitySet(cfg.Capabilities)
 	if err != nil {
 		t.Fatalf("tck: invalid configuration:\n%v", err)
+	}
+
+	if err := checkCollectedTags(cfg); err != nil {
+		t.Fatalf("tck [%s]: no result, a run-integrity check failed:\n%v", cfg.Name, err)
 	}
 
 	if cfg.compose != nil {
