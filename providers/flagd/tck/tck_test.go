@@ -20,7 +20,7 @@ import (
 // separately conformant, and any difference between the two results is one an
 // application would see when it switches resolver.
 //
-// README.md has what each resolver declares and the tally to read a red run
+// README.md has what each resolver claims and the results to read a red run
 // against.
 
 const (
@@ -85,7 +85,7 @@ func TestFlagdInProcessConformance(t *testing.T) {
 		resolver:     flagd.WithInProcessResolver(),
 		extensionTag: "@in-process",
 
-		// tck.Reinitialization is withheld, measured rather than inferred:
+		// tck.Reinitialization is not claimed, measured rather than inferred:
 		// Shutdown leaves the service's ready flag set and its sync.Once guards
 		// used, so a second Init returns "provider initialization deadline
 		// exceeded".
