@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/cucumber/godog"
+	messages "github.com/cucumber/messages/go/v34"
 )
 
 // WHY THE CANONICAL SET IS CHECKED AGAINST ITSELF
@@ -77,6 +78,27 @@ func canonicalExpectation() (map[canonicalScenario]int, error) {
 		expected[canonicalScenario{uri: pickle.Uri, name: pickle.Name}]++
 	}
 	return expected, nil
+}
+
+// basicScenarioNames is the names of the canonical scenarios without a
+// capability tag.
+func basicScenarioNames() (map[string]bool, error) {
+	pickles, err := canonicalPickles()
+	if err != nil {
+		return nil, err
+	}
+
+	names := map[string]bool{}
+	for _, pickle := range pickles {
+		gated := slices.ContainsFunc(pickle.Tags, func(tag *messages.PickleTag) bool {
+			_, known := CapabilityForTag(tag.Name)
+			return known
+		})
+		if !gated {
+			names[pickle.Name] = true
+		}
+	}
+	return names, nil
 }
 
 // checkEveryCapabilityGates returns an error for a declarable capability that

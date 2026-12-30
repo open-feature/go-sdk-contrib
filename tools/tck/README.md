@@ -203,9 +203,9 @@ a provider could declare it and be told nothing.
 
 ### Known deviations
 
-Narrowing `tck.WithCapabilities` says a scenario was not run. It cannot say **why**, and from the
-outside a capability withheld by choice and one withheld because it is broken are the same absence.
-`tck.WithKnownDeviations` is where that gets said:
+Not claiming a capability says its scenarios were not run. It cannot say **why**, and from the
+outside a capability left unclaimed by choice and one left unclaimed because it is broken are the
+same absence. `tck.WithKnownDeviations` is where that gets said:
 
 ```go
 tck.WithKnownDeviations(
@@ -216,21 +216,23 @@ tck.WithKnownDeviations(
 			"integer API returns 0 with no error code, rather than TYPE_MISMATCH with the "+
 			"code default.",
 	),
-	tck.UntrackedDeviation(tck.Stale, "…"),
+	tck.KnownDeviation{
+		Scenario: "An integer flag resolves as an integer",
+		Summary:  "…",
+	},
 )
 ```
 
-**What an entry means, which of its two shapes to reach for, and why a failed scenario is not yet a
-deviation are [Appendix F's "Rules for declaring"][appendix-f-deviations]** — read them before
-writing one. The short version, because it is where adopters go wrong: an entry asserts the provider
-fails to do something it is *required* to do, so find the numbered requirement first; prefer
-declaring the capability and letting the scenario fail over withholding the tag and explaining the
-skip; and `tck.UntrackedDeviation`, for a gap with no issue yet, is still worth declaring.
+A deviation explains a capability you do not claim, or a basic scenario that fails, which it names in
+`Scenario`. It is shown in the output and **never changes a result**: a run with a failing basic
+scenario still fails, and naming a claimed capability is a configuration error. **What a deviation is
+for, and why a failed scenario is not yet one, are [Appendix F's "Known deviations"][appendix-f-deviations]**
+— read it before writing one. The short version, because it is where adopters go wrong: an entry
+asserts the provider fails to do something it is *required* to do, so find the requirement first.
 
-Enforced here rather than only documented: a deviation with no summary is rejected, so is one naming
-a reserved capability, and so is one naming a capability the SDK cannot express — in both of those
-cases the entry would explain a skip that says nothing about your provider. The list is empty by
-default, which is silence rather than a claim.
+A deviation with no summary is rejected, so is one naming a reserved capability, one the SDK cannot
+express, or a scenario that is not a basic one. The list is empty by default, which is silence rather
+than a claim.
 
 ## Controlling the backend
 
@@ -466,19 +468,20 @@ provider suite, these point at the TCK rather than at a provider.
 | `TestControllableProvider` | the provider of `tck.InProcessControl` | the only one exercising the configuration-change path, and the only one implementing `openfeature.StateHandler` |
 | `TestMultiProvider` | `multi.Provider` wrapping **one** child | delegation must be transparent, and one child makes any difference from the suite above attributable to the multi-provider alone |
 
-What they leave undeclared follows from `memprovider` rather than from the suite. Only
-`TestControllableProvider` declares `@lifecycle`, because it is the only one whose `READY` the SDK
-did not manufacture; none declares `@numeric-coercion`, because `memprovider` type-asserts rather
-than converts and so refuses `10.0` as an integer as readily as `0.5`. All three declare
-`@string-typing` **and** `@fully-typed-values`, which is that same type assertion paying off rather
-than costing: a boolean, a number or a structure asked for through the string accessor is refused
-rather than formatted. The split between those two tags is about backends that keep floats and
-structures as text, which no in-memory flag set is — it holds Go values, so there is no text
-representation for either to be mistaken for.
+All three pass every basic scenario, as Appendix F asks of a TCK's own self-tests. What they leave
+unclaimed follows from `memprovider` rather than from the suite. Only `TestControllableProvider`
+claims `@lifecycle`, because it is the only one whose `READY` the SDK did not manufacture; none claims
+`@numeric-coercion`, because `memprovider` type-asserts rather than converts and so refuses `10.0` as
+an integer as readily as `0.5`. All three claim `@string-typing` **and** `@fully-typed-values`, which
+is that same type assertion paying off rather than costing: a boolean, a number or a structure asked
+for through the string accessor is refused rather than formatted. The split between those two tags is
+about backends that keep floats and structures as text, which no in-memory flag set is — it holds Go
+values, so there is no text representation for either to be mistaken for.
+
 One omission is a defect rather than an absence — `@configuration-change` ([go-sdk#530][gosdk-530]:
-no update method, which [Appendix A][appendix-a] requires) — and it is pinned by a test of its own,
-which is the condition [Appendix F's self-test carve-out][appendix-f-deviations] attaches to a TCK's
-own suites withholding a capability to stay green. An adoption has no such licence.
+no update method, which [Appendix A][appendix-a] requires) — and it is pinned by a test of its own.
+`TestInMemoryProvider` therefore does not claim `@events` either: its scenarios need
+`@configuration-change` or `@stale`.
 
 `@disabled-flags` was the second until go-sdk v1.19.0, which carries the fix ([go-sdk#552][gosdk-552],
 fixed by go-sdk#574): a disabled flag used to come back with the caller's default *and* a `GENERAL`
@@ -509,7 +512,7 @@ already depends on cache invalidation working, without saying so.
 [appendix-f-caps]: https://github.com/open-feature/spec/blob/main/specification/appendix-f-provider-conformance.md#capabilities
 [appendix-f-ci]: https://github.com/open-feature/spec/blob/main/specification/appendix-f-provider-conformance.md#running-the-suite-in-ci
 [appendix-f-control]: https://github.com/open-feature/spec/blob/main/specification/appendix-f-provider-conformance.md#the-control-api
-[appendix-f-deviations]: https://github.com/open-feature/spec/blob/main/specification/appendix-f-provider-conformance.md#rules-for-declaring
+[appendix-f-deviations]: https://github.com/open-feature/spec/blob/main/specification/appendix-f-provider-conformance.md#known-deviations
 [appendix-f-extending]: https://github.com/open-feature/spec/blob/main/specification/appendix-f-provider-conformance.md#extending-the-suite
 [appendix-f-gaps]: https://github.com/open-feature/spec/blob/main/specification/appendix-f-provider-conformance.md#open-questions
 [appendix-f-impl]: https://github.com/open-feature/spec/blob/main/specification/appendix-f-provider-conformance.md#implementing-the-suite-in-a-language

@@ -231,12 +231,12 @@ func WithExcludeTags(tags ...string) Option {
 	return func(c *config) { c.ExcludeTags = tags }
 }
 
-// WithKnownDeviations records gaps the provider is known to have against parts
-// of the specification that are not optional.
+// WithKnownDeviations records defects the provider is known to have: ones that
+// keep a capability unclaimed, or that make a basic scenario fail.
 //
-// Narrowing WithCapabilities is how a provider says a scenario was not run, but
-// it cannot say why, and a design choice and a defect are the same skip with the
-// same reason. This is where the author says which.
+// Not claiming a capability says its scenarios were not run, but not why, and a
+// design choice and a defect are the same skip with the same reason. This is
+// where the author says which. It never changes a result.
 //
 // Empty by default, which is silence rather than a claim. See KnownDeviation,
 // TrackedDeviation and UntrackedDeviation for what belongs here.
@@ -345,10 +345,6 @@ func (c *config) validate() error {
 
 	problems = append(problems, c.validateProviderSource()...)
 
-	if err := validateDeviations(c.KnownDeviations); err != nil {
-		problems = append(problems, err)
-	}
-
 	if err := validateAdopterTags(c.IncludeTags, c.ExcludeTags); err != nil {
 		problems = append(problems, err)
 	}
@@ -359,6 +355,9 @@ func (c *config) validate() error {
 		return errors.Join(problems...)
 	}
 	if err := checkClaimsAreTestable(caps); err != nil {
+		problems = append(problems, err)
+	}
+	if err := validateDeviations(c.KnownDeviations, caps); err != nil {
 		problems = append(problems, err)
 	}
 	if caps.has(UnavailableInit) && c.NewUnavailableProvider == nil {

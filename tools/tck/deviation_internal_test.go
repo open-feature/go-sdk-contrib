@@ -102,39 +102,6 @@ func TestValidateRejectsADeviationNamingAnUnknownCapability(t *testing.T) {
 	}
 }
 
-// The two shapes that are legitimate and must not be rejected.
-//
-// A deviation with no capability is a gap against a mandatory scenario, which
-// belongs to no capability and so can name none. A deviation naming a declared
-// capability is the case where the capability holds but one of the scenarios it
-// gates does not — which is worth recording precisely because the scenario may
-// pass for the wrong reason and hide it.
-func TestValidateAcceptsTheLegitimateDeviationShapes(t *testing.T) {
-	for _, tc := range []struct {
-		name      string
-		deviation KnownDeviation
-	}{
-		{
-			name:      "against a mandatory scenario, so no capability",
-			deviation: UntrackedDeviation("", "resolves large-integer-flag through a float and rounds it"),
-		},
-		{
-			name:      "against a scenario under a capability that is declared",
-			deviation: UntrackedDeviation(Object, "returns object values with their members reordered"),
-		},
-		{
-			name:      "tracked, against a capability that is withheld",
-			deviation: TrackedDeviation(NumericCoercion, "https://example.invalid/1", "narrows 0.5 to 0"),
-		},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			if err := deviationConfig(tc.deviation).validate(); err != nil {
-				t.Errorf("validate rejected a legitimate deviation: %v", err)
-			}
-		})
-	}
-}
-
 // Silence is not a claim, and must not be an error either: a provider with no
 // known gaps declares nothing.
 func TestValidateAcceptsNoDeviationsAtAll(t *testing.T) {
@@ -146,8 +113,43 @@ func TestValidateAcceptsNoDeviationsAtAll(t *testing.T) {
 // A summary of white space says as little as an empty one.
 func TestABlankDeviationSummaryIsRefused(t *testing.T) {
 	for _, summary := range []string{"", " ", "\t\n"} {
-		if err := validateDeviations([]KnownDeviation{{Capability: Object, Summary: summary}}); err == nil {
+		if err := validateDeviations([]KnownDeviation{{Capability: Lifecycle, Summary: summary}}, capabilitySet{}); err == nil {
 			t.Errorf("a deviation with summary %q was accepted", summary)
 		}
+	}
+}
+
+// A deviation explains a capability the provider does not claim, or a basic
+// scenario that fails. It never goes with a claim: a claimed capability's
+// failure is the run's verdict.
+func TestADeviationGoesWithNoClaimAndNamesItsBasicScenario(t *testing.T) {
+	const basic = "An integer flag resolves as an integer"
+
+	for _, tc := range []struct {
+		name      string
+		deviation KnownDeviation
+		refused   string
+	}{
+		{"a claimed capability", UntrackedDeviation(Object, "drops nested members"), "claims"},
+		{"a basic scenario unnamed", UntrackedDeviation("", "rounds integers"), "name the basic scenario"},
+		{"a scenario that does not exist", KnownDeviation{Scenario: "no such", Summary: "x"}, "no basic canonical scenario"},
+		{"a gated scenario", KnownDeviation{
+			Scenario: "A float flag is not silently narrowed to an integer", Summary: "x",
+		}, "no basic canonical scenario"},
+		{"a capability and a scenario", KnownDeviation{Capability: Lifecycle, Scenario: basic, Summary: "x"}, "both"},
+		{"an unclaimed capability", UntrackedDeviation(Lifecycle, "init never reports an error"), ""},
+		{"a basic scenario", KnownDeviation{Scenario: basic, Summary: "rounds integers"}, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			err := deviationConfig(tc.deviation).validate()
+			switch {
+			case tc.refused == "" && err != nil:
+				t.Errorf("refused: %v", err)
+			case tc.refused != "" && err == nil:
+				t.Error("accepted")
+			case tc.refused != "" && !strings.Contains(err.Error(), tc.refused):
+				t.Errorf("the refusal does not say %q: %v", tc.refused, err)
+			}
+		})
 	}
 }

@@ -9,33 +9,30 @@ import (
 // KnownDeviation says one thing: this provider fails to do something it is
 // required to do.
 //
+// It explains a capability the provider does not claim, telling a defect from a
+// design choice, or a basic scenario that fails. It is shown next to the result
+// and never changes it: a run with a failing basic scenario still fails. A
+// claimed capability cannot carry one, since its failure is the run's verdict.
+//
 // Check the requirement before writing one — a failed scenario is not yet a
 // deviation, and a capability you cannot satisfy is not yet a defect.
 // [Appendix F's rules] are normative and this type does not restate them.
-//
-// It is distinct from an undeclared capability, which on its own is a choice. A
-// provider with no streaming transport does not declare ConfigurationChange and
-// is not pretending otherwise; one that withholds the same capability because
-// it is broken has a defect. Both look identical in the results, so the
-// difference has to be stated by the provider author through
-// tck.WithKnownDeviations — the TCK cannot infer it.
 //
 // It lives on the base rather than with the reporting machinery because it is
 // something an adopter writes, alongside tck.WithCapabilities. The JSON field
 // names are here for the same reason, and match the other languages' reports so
 // that a cross-language consumer need not know which language produced one.
 //
-// [Appendix F's rules]: https://github.com/open-feature/spec/blob/main/specification/appendix-f-provider-conformance.md#rules-for-declaring
+// [Appendix F's rules]: https://github.com/open-feature/spec/blob/main/specification/appendix-f-provider-conformance.md#known-deviations
 type KnownDeviation struct {
-	// Capability is the capability the gap is against: declared, with the
-	// scenario failing visibly, which is the preferred shape; or withheld,
-	// when the provider cannot attempt the behaviour at all and the scenarios
-	// skip.
-	//
-	// Empty when the gap is against a mandatory, ungated scenario and so
-	// belongs to no capability. Never a reserved capability: no scenario
-	// carries that tag, so there is nothing to deviate from.
+	// Capability is the capability the defect keeps unclaimed. Empty when the
+	// defect makes a basic scenario fail, which Scenario then names. Never a
+	// reserved or a claimed capability.
 	Capability Capability `json:"capability,omitempty"`
+
+	// Scenario is the name of the basic canonical scenario the defect makes
+	// fail. Required when Capability is empty, and only then.
+	Scenario string `json:"scenario,omitempty"`
 
 	// Issue is a URI where the gap is tracked, empty when it is not tracked
 	// anywhere yet. Optional.
@@ -50,10 +47,8 @@ type KnownDeviation struct {
 	Summary string `json:"summary"`
 }
 
-// TrackedDeviation records a deviation that is tracked somewhere.
-//
-// Pass an empty Capability when the gap is against a mandatory scenario and so
-// belongs to no capability.
+// TrackedDeviation records a deviation that is tracked somewhere. For a basic
+// scenario, pass an empty Capability and set Scenario on the result.
 func TrackedDeviation(capability Capability, issue, summary string) KnownDeviation {
 	return KnownDeviation{Capability: capability, Issue: issue, Summary: summary}
 }
@@ -61,11 +56,9 @@ func TrackedDeviation(capability Capability, issue, summary string) KnownDeviati
 // UntrackedDeviation records a deviation that is not tracked anywhere yet.
 //
 // Worth declaring even so: naming the defect is what separates it from a
-// capability the provider chose to withhold. Prefer TrackedDeviation as soon as
-// there is an issue to point at.
-//
-// Pass an empty Capability when the gap is against a mandatory scenario and so
-// belongs to no capability.
+// capability the provider chose not to claim. Prefer TrackedDeviation as soon
+// as there is an issue to point at. For a basic scenario, pass an empty
+// Capability and set Scenario on the result.
 func UntrackedDeviation(capability Capability, summary string) KnownDeviation {
 	return KnownDeviation{Capability: capability, Summary: summary}
 }
@@ -79,16 +72,21 @@ func (d KnownDeviation) IsTracked() bool { return d.Issue != "" }
 // records a defect without describing it.
 //
 // The rules are deliberately narrow: a deviation is prose written for a human
-// comparing providers, and all the TCK can check is that it is not empty and
-// that the capability it names exists.
+// comparing providers. The TCK checks that it says something, and that it is
+// about an unclaimed capability or a named basic scenario.
 //
 // A capability the Go SDK cannot express is rejected, for a reason worth
 // keeping separate from the reserved case: its scenarios do exist and are
 // skipped, but they are skipped for every provider in this language regardless
 // of what any of them does, so a deviation there would attribute a property of
 // the SDK to the provider. See inexpressibleCapabilities.
-func validateDeviations(deviations []KnownDeviation) error {
+func validateDeviations(deviations []KnownDeviation, claimed capabilitySet) error {
 	var problems []error
+
+	basics, err := basicScenarioNames()
+	if err != nil {
+		return fmt.Errorf("could not check the known deviations against the basic scenarios: %w", err)
+	}
 
 	for i, d := range deviations {
 		if strings.TrimSpace(d.Summary) == "" {
@@ -98,9 +96,33 @@ func validateDeviations(deviations []KnownDeviation) error {
 					"accompanies", i))
 		}
 
+		if d.Capability != "" && d.Scenario != "" {
+			problems = append(problems, fmt.Errorf(
+				"tck.WithKnownDeviations deviation %d names both the capability %q and the scenario %q: "+
+					"name the capability the defect keeps unclaimed, or the basic scenario it makes fail",
+				i, d.Capability, d.Scenario))
+			continue
+		}
+
 		if d.Capability == "" {
-			// Legitimate: the gap is against a mandatory scenario, which
-			// belongs to no capability.
+			switch {
+			case d.Scenario == "":
+				problems = append(problems, fmt.Errorf(
+					"tck.WithKnownDeviations deviation %d has no Capability, so it has to name the basic "+
+						"scenario the defect makes fail: set Scenario", i))
+			case !basics[d.Scenario]:
+				problems = append(problems, fmt.Errorf(
+					"tck.WithKnownDeviations deviation %d names %q, which is no basic canonical scenario: "+
+						"a deviation for a tagged scenario names the capability instead", i, d.Scenario))
+			}
+			continue
+		}
+
+		if claimed.has(d.Capability) {
+			problems = append(problems, fmt.Errorf(
+				"tck.WithKnownDeviations deviation %d names %q, which tck.WithCapabilities claims: a "+
+					"deviation explains why a capability is not claimed and never excuses a failure. "+
+					"Remove the claim or the deviation", i, d.Capability))
 			continue
 		}
 
@@ -125,7 +147,7 @@ func validateDeviations(deviations []KnownDeviation) error {
 		if d.Capability.IsReserved() {
 			problems = append(problems, fmt.Errorf(
 				"tck.WithKnownDeviations deviation %d names the reserved capability %q: no scenario carries that tag, "+
-					"so nothing was skipped for this deviation to explain and no result could show "+
+					"so there is nothing this deviation could explain and no result could show "+
 					"the gap. Remove it, or name the capability whose scenarios the gap actually "+
 					"affects",
 				i, d.Capability))

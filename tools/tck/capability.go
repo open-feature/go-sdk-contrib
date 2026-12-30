@@ -89,8 +89,8 @@ const (
 	// declare this. Declarable in Go because the integer and float accessors
 	// are genuinely distinct types — measured by
 	// TestTheIntegerAndFloatAccessorsAreDistinctTypes rather than assumed.
-	// Optional; Appendix F explains why, and what a provider that coerces and
-	// gets one direction wrong should do instead of withholding.
+	// Optional. A provider that coerces and gets one direction wrong does not
+	// claim it, and records the defect as a known deviation.
 	//
 	// Accessor width is a separate property: see LargeIntegers.
 	NumericCoercion Capability = "@numeric-coercion"
