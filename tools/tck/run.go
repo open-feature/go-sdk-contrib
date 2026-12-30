@@ -86,7 +86,7 @@ func Run(t *testing.T, opts ...Option) {
 		// the last one. See WithComposeFile for why it is never restarted.
 		endpoint, control, stop, err := startCompose(context.Background(), cfg.compose)
 		if err != nil {
-			t.Fatalf("tck [%s]: %v", cfg.Name, err)
+			t.Fatalf("tck [%s]: no result, the backend did not start: %v", cfg.Name, err)
 		}
 		t.Cleanup(stop)
 
