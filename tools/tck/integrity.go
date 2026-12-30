@@ -1,8 +1,12 @@
 package tck
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"io"
+
+	"github.com/cucumber/godog"
 )
 
 // WHY A FAILED INTEGRITY CHECK LEAVES NO RESULT
@@ -52,4 +56,40 @@ func checkCollectedTags(cfg *config) error {
 		}
 	}
 	return errors.Join(problems...)
+}
+
+// checkGodog verifies that godog keeps a failure reported on godog.T where
+// reportedOnT reads it. An adopter may resolve a newer godog than this module
+// was built with, and one that renamed or retyped the field would let a hook's
+// failure pass unnoticed.
+//
+// It runs one scenario of its own, silently, and fails it on godog.T.
+func checkGodog() error {
+	read := false
+	godog.TestSuite{
+		Name: "godog probe",
+		ScenarioInitializer: func(sc *godog.ScenarioContext) {
+			sc.Step(`^the probe fails on godog.T$`, func(ctx context.Context) error {
+				before := reportedOnT(ctx)
+				godog.T(ctx).Fail()
+				read = !before && reportedOnT(ctx)
+				return nil
+			})
+		},
+		Options: &godog.Options{
+			Format: "progress",
+			Output: io.Discard,
+			FeatureContents: []godog.Feature{{
+				Name:     "probe.feature",
+				Contents: []byte("Feature: probe\n  Scenario: probe\n    Given the probe fails on godog.T\n"),
+			}},
+		},
+	}.Run()
+
+	if !read {
+		return errors.New("this godog version does not keep a failure reported on godog.T where the " +
+			"suite reads it, so a failing hook could pass unnoticed: resolve the godog version " +
+			"tools/tck requires")
+	}
+	return nil
 }

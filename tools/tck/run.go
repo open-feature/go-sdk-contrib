@@ -63,6 +63,9 @@ func Run(t *testing.T, opts ...Option) {
 	if err := checkAssets(); err != nil {
 		t.Fatalf("tck: no result, a run-integrity check failed: %v", err)
 	}
+	if err := checkGodog(); err != nil {
+		t.Fatalf("tck: no result, a run-integrity check failed: %v", err)
+	}
 
 	cfg := newConfig(opts)
 

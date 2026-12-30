@@ -49,3 +49,22 @@ func TestAFailedIntegrityCheckGivesNoResult(t *testing.T) {
 		})
 	}
 }
+
+func TestHelperRenamedGodogFieldSuite(t *testing.T) {
+	onlyAsHelper(t)
+	// What a newer godog that renamed or retyped the field would look like.
+	godogFailedField = "renamed"
+	inMemorySuite(t)
+}
+
+// A godog whose testing handle no longer holds the failure where it is read
+// from would let a hook's failure pass, so there is no result.
+func TestARenamedGodogFieldGivesNoResult(t *testing.T) {
+	output, err := runHelper(t, "TestHelperRenamedGodogFieldSuite")
+	if err == nil || !strings.Contains(output, "no result") || !strings.Contains(output, "godog") {
+		t.Fatalf("a godog that cannot be read gave a result: %v\n%s", err, output)
+	}
+	if tallyLine.MatchString(output) {
+		t.Errorf("a result is shown:\n%s", output)
+	}
+}

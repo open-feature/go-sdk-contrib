@@ -114,18 +114,21 @@ func (r *runner) recordResult(trace *stepTrace) godog.AfterScenarioHook {
 	}
 }
 
+// godogFailedField is the field godog keeps a failure reported on godog.T in. A
+// variable only so that a test can make the check of it fail.
+var godogFailedField = "failed"
+
 // reportedOnT reports whether something has failed the scenario on godog.T.
 //
 // godog reads that only right after a step, so a hook reporting at a scenario's
 // last step is otherwise dropped, and godog.TestingT offers no way to ask. It is
-// read from the field godog keeps it in; TestAHookThatReportsOnGodogT fails if
-// godog renames it.
+// read from godog's own field, which checkGodog verifies before anything runs.
 func reportedOnT(ctx context.Context) bool {
 	t := reflect.ValueOf(godog.T(ctx))
-	if t.Kind() != reflect.Pointer || t.IsNil() {
+	if t.Kind() != reflect.Pointer || t.IsNil() || t.Elem().Kind() != reflect.Struct {
 		return false
 	}
-	failed := t.Elem().FieldByName("failed")
+	failed := t.Elem().FieldByName(godogFailedField)
 	return failed.Kind() == reflect.Bool && failed.Bool()
 }
 
