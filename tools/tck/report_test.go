@@ -226,7 +226,6 @@ func TestDeclarationOfNothingIsAnEmptyListNotNull(t *testing.T) {
 		tck.WithName("declares-nothing"),
 		tck.WithControl(tck.PlainMemoryControl{}),
 		tck.WithProvider(newCanonicalMemoryProvider),
-		// Empty rather than nil: nil means "declare everything".
 		tck.WithCapabilities(),
 	)
 
@@ -262,17 +261,16 @@ func TestEnvelopeCarriesTheKnownDeviations(t *testing.T) {
 		tck.WithKnownDeviations(
 			// A tracked gap behind a capability that is withheld.
 			tck.TrackedDeviation(tck.NumericCoercion, issue, "narrows 0.5 to 0 with no error code"),
-			// An untracked gap against a mandatory scenario, which belongs to
-			// no capability -- the shape that must survive with an empty
-			// capability rather than being dropped or defaulted.
-			tck.UntrackedDeviation("", "resolves large-integer-flag through a float and rounds it"),
+			// One naming a basic scenario, which this provider passes, so the
+			// entry is out of date and is left out.
+			tck.KnownDeviation{Scenario: "Resolve values", Summary: "string values are wrong"},
 		),
 	)
 
 	report := readReport(t, filepath.Join(dir, "deviations.json"))
 
-	if len(report.KnownDeviations) != 2 {
-		t.Fatalf("knownDeviations has %d entries, want 2: %+v",
+	if len(report.KnownDeviations) != 1 {
+		t.Fatalf("knownDeviations has %d entries, want the capability's alone: %+v",
 			len(report.KnownDeviations), report.KnownDeviations)
 	}
 
@@ -286,13 +284,8 @@ func TestEnvelopeCarriesTheKnownDeviations(t *testing.T) {
 	if tracked.Summary != "narrows 0.5 to 0 with no error code" {
 		t.Errorf("knownDeviations[0].summary was not carried verbatim: %q", tracked.Summary)
 	}
-
-	untracked := report.KnownDeviations[1]
-	if untracked.Capability != "" {
-		t.Errorf("knownDeviations[1].capability = %q, want it absent", untracked.Capability)
-	}
-	if untracked.Issue != "" {
-		t.Errorf("knownDeviations[1].issue = %q, want it absent", untracked.Issue)
+	if tracked.Scenario != "" {
+		t.Errorf("knownDeviations[0].scenario = %q, want it absent", tracked.Scenario)
 	}
 
 	// The declaration is unchanged by any of this: a deviation explains an

@@ -65,6 +65,11 @@ func Run(t *testing.T, opts ...Option) {
 		noResult(t, cfg.Name, fmt.Sprintf(format, args...))
 	}
 
+	// Before anything that can end the run without a report.
+	if err := removeReport(cfg.Name); err != nil {
+		none("an earlier conformance report could not be removed: %v", err)
+	}
+
 	// In force where the scenarios execute rather than only in this module's
 	// own tests, which is why it is here and not in a _test.go file. See
 	// canonicalAssetsDigest.
@@ -158,6 +163,10 @@ type phase struct {
 	// outside is set when the test that called Run was failed during the phase
 	// by something that is not one of its scenarios, which then give no result.
 	outside bool
+
+	// complete is set once every scenario of the phase is known to have run.
+	// Only then does the run get a report.
+	complete bool
 }
 
 // runPhase runs one of the two phases as a subtest, which is what gives each its
@@ -227,16 +236,21 @@ func (r *runner) runFeatures(t *testing.T, features featureSet, extension func(*
 func (r *runner) runOwnTests(t *testing.T, p *phase) {
 	features, err := r.cfg.extensionFeatures()
 	if err != nil {
+		// A file that does not load fails the own tests and leaves nothing
+		// that could have run; the report says so.
+		p.complete = true
 		t.Errorf("tck [%s]: %v", r.cfg.Name, err)
 		return
 	}
 	expected, err := picklesOf(features)
 	if err != nil {
+		p.complete = true
 		t.Errorf("tck [%s]: an extension feature file could not be loaded: %v", r.cfg.Name, err)
 		return
 	}
 
 	if len(expected) == 0 {
+		p.complete = true
 		t.Errorf("tck [%s]: the extension feature files hold no scenario, so there is nothing to "+
 			"pass: check for a file without scenarios or an Examples table without rows", r.cfg.Name)
 		return

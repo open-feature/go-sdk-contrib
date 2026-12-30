@@ -154,3 +154,133 @@ func TestTheStreamAgreesWithTheTallies(t *testing.T) {
 		})
 	}
 }
+
+func TestHelperStepsOnlySuite(t *testing.T) {
+	onlyAsHelper(t)
+	inMemorySuite(t, passingStep())
+}
+
+func TestHelperTwoOwnScenariosSuite(t *testing.T) {
+	onlyAsHelper(t)
+	inMemorySuite(t, vendorFeature(`
+  Scenario: first
+    Given a vendor step that passes
+
+  Scenario: second
+    Given a vendor step that passes
+`), passingStep())
+}
+
+func TestHelperCallerFailedBeforeRunSuite(t *testing.T) {
+	onlyAsHelper(t)
+	t.Error("the suite's own setup check failed")
+	inMemorySuite(t)
+}
+
+// helperReport reads the report a suite named "helper" left.
+func helperReport(t *testing.T, dir, output string) (Report, string) {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join(dir, "helper.json"))
+	if err != nil {
+		t.Fatalf("no report: %v\n%s", err, output)
+	}
+	var report Report
+	if err := json.Unmarshal(data, &report); err != nil {
+		t.Fatalf("the report is not JSON: %v", err)
+	}
+	return report, string(data)
+}
+
+// The report states the two results the command reached, a failed one among
+// them, and has no own tests where the suite configures none.
+func TestTheReportStatesTheVerdict(t *testing.T) {
+	for _, tc := range []struct{ helper, conformance, ownTests string }{
+		{"TestHelperFailingBasicSuite", "failed", ""},
+		{"TestHelperUndefinedStepSuite", "passed", "failed"},
+		{"TestHelperBrokenFeatureSuite", "passed", "failed"},
+		{"TestHelperEmptyFeatureSuite", "passed", "failed"},
+		{"TestHelperAfterHookUsesTheProvider", "passed", "passed"},
+		// TestHelperEmptyFeatureSuite above has WithFeatures and no feature
+		// file, which fails the own tests; steps alone test nothing.
+		{"TestHelperStepsOnlySuite", "passed", ""},
+	} {
+		t.Run(tc.helper, func(t *testing.T) {
+			output, dir, failed := reportedRun(t, tc.helper)
+			report, data := helperReport(t, dir, output)
+
+			if report.Verdict.Conformance != tc.conformance || report.Verdict.OwnTests != tc.ownTests {
+				t.Errorf("verdict = %+v, want conformance %q and own tests %q",
+					report.Verdict, tc.conformance, tc.ownTests)
+			}
+			if tc.ownTests == "" && strings.Contains(data, "ownTests") {
+				t.Errorf("a suite without own tests states a result for them:\n%s", data)
+			}
+			if want := tc.conformance == "failed" || tc.ownTests == "failed"; failed != want {
+				t.Errorf("the command failed: %v, want %v\n%s", failed, want, output)
+			}
+		})
+	}
+}
+
+// No report for a partial run or one with no result, and none left over from an
+// earlier run either, which a reader would take for this one's.
+func TestNoReportForAPartialRunOrNoResult(t *testing.T) {
+	for name, tc := range map[string]struct {
+		helper string
+		run    string
+	}{
+		"the backend never starts":          {helper: "TestHelperNoBackendSuite"},
+		"a control skips the scenarios":     {helper: "TestHelperControlSkipsSuite"},
+		"one canonical scenario selected":   {"TestHelperStepsOnlySuite", "/conformance/An_unknown_flag"},
+		"the own tests left out":            {"TestHelperTwoOwnScenariosSuite", "/conformance"},
+		"a factory fails the caller's test": {helper: "TestHelperFactoryFailsTheCallersTest"},
+		"a step fails the caller's test":    {helper: "TestHelperStepFailsTheCallersTest"},
+		"the caller's test failed earlier":  {helper: "TestHelperCallerFailedBeforeRunSuite"},
+		"one own scenario left out": {
+			"TestHelperTwoOwnScenariosSuite", "/conformance|^TestHelperTwoOwnScenariosSuite$/own_tests/first",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			t.Setenv(ReportDirEnv, dir)
+			for _, file := range []string{"helper.json", "helper.ndjson"} {
+				if err := os.WriteFile(filepath.Join(dir, file), []byte("earlier"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			var args []string
+			if tc.run != "" {
+				args = []string{"-test.run=^" + tc.helper + "$" + tc.run}
+			}
+			output, err := runHelper(t, tc.helper, args...)
+			if err == nil {
+				t.Errorf("the run passed:\n%s", output)
+			}
+			left, err := os.ReadDir(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(left) != 0 {
+				t.Errorf("%d file(s) in the report directory, the first %q\n%s", len(left), left[0].Name(), output)
+			}
+		})
+	}
+}
+
+// An outdated deviation, whose basic scenario passes, is left out of the report.
+func TestTheReportLeavesOutdatedDeviationsOut(t *testing.T) {
+	output, dir, _ := reportedRun(t, "TestHelperDeviationForAFailingScenarioSuite")
+	report, _ := helperReport(t, dir, output)
+	if len(report.KnownDeviations) != 1 || report.KnownDeviations[0].Scenario != "Resolve values" {
+		t.Errorf("knownDeviations = %+v, want the failing scenario's alone", report.KnownDeviations)
+	}
+	if report.Verdict.Conformance != "failed" {
+		t.Errorf("verdict = %+v with a deviation naming a failing scenario", report.Verdict)
+	}
+
+	output, dir, _ = reportedRun(t, "TestHelperStaleDeviationSuite")
+	_, data := helperReport(t, dir, output)
+	if strings.Contains(data, "knownDeviations") {
+		t.Errorf("a deviation whose scenario passes is in the report:\n%s", data)
+	}
+}

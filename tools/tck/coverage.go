@@ -156,6 +156,7 @@ func (r *runner) checkCanonicalCoverage(t *testing.T, p *phase) {
 	r.mu.Unlock()
 
 	if len(gaps) == 0 {
+		p.complete = true
 		return
 	}
 
@@ -296,6 +297,7 @@ func (r *runner) checkExtensionCoverage(t *testing.T, p *phase, expected []*godo
 		}
 		ran[key]--
 	}
+	p.complete = len(missing) == 0
 	if len(missing) > 0 {
 		sort.Strings(missing)
 		t.Errorf("tck [%s]: %d extension scenario(s) did not run, so the own tests have no "+

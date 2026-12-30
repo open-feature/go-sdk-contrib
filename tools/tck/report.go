@@ -4,6 +4,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime/debug"
@@ -19,7 +21,9 @@ import (
 // several suites in one test binary — flagd's RPC and in-process resolvers,
 // say — each produce their own pair of files without colliding.
 //
-// Unset means no report, which is the default and is not an error.
+// Unset means no report, which is the default and is not an error. A partial
+// run and one with no result write none either, and a suite removes what an
+// earlier run left under its name before it starts.
 const ReportDirEnv = "TCK_REPORT_DIR"
 
 // reportSchemaVersion is the major version of the report schema this emitter
@@ -46,21 +50,15 @@ type Report struct {
 	TCK           ReportTCK         `json:"tck"`
 	Backend       ReportBackend     `json:"backend"`
 	Declaration   ReportDeclaration `json:"declaration"`
+	Verdict       ReportVerdict     `json:"verdict"`
 
-	// KnownDeviations are the gaps the provider author acknowledges, carried
-	// verbatim from tck.WithKnownDeviations.
-	//
-	// It sits beside the declaration rather than inside it because it is not a
-	// claim about capabilities: an entry may concern a capability that was
-	// declared, or a mandatory scenario that belongs to no capability at all.
-	// What it qualifies is the declaration as a whole -- which of its absences
-	// were decisions and which were defects, a distinction the results cannot
-	// carry because a skip looks the same either way.
+	// KnownDeviations are the defects the provider author acknowledges, from
+	// tck.WithKnownDeviations. Each names the unclaimed capability or the
+	// failing basic scenario it explains, and none changes the verdict. An
+	// outdated one, whose basic scenario passes, is left out.
 	//
 	// Omitted when there are none, which is silence rather than a claim of
-	// having no known gaps. Appendix F expects the field under this name and
-	// the Java TCK emits the same one, so a consumer comparing two languages'
-	// reports reads one shape.
+	// having no known gaps.
 	KnownDeviations []KnownDeviation `json:"knownDeviations,omitempty"`
 
 	Results ReportResults `json:"results"`
@@ -106,21 +104,27 @@ type ReportBackend struct {
 
 // ReportDeclaration is the capability set the provider claims.
 //
-// This is an input to reading the results rather than a summary of them, which
-// is why it cannot be derived from the results payload and has to be stated
-// here. A skipped scenario in the payload says the question was not put to this
-// provider; only the declaration says whether that is because the provider
-// declines the capability. Given the declaration and a scenario's tags — both
-// of which the payload carries — the reason for a skip follows without being
-// transported per scenario.
+// An input to reading the results rather than a summary of them: each
+// capability here was tested, since a claim nothing can test is refused before
+// the run, and the results say why a scenario was skipped.
 type ReportDeclaration struct {
-	// Declared is every capability this configuration declares, as Gherkin tags
-	// including the leading at-sign. A scenario tagged with anything absent
-	// from this list is expected to be skipped in the results.
+	// Declared is every capability this configuration claims, as Gherkin tags
+	// including the leading at-sign. A canonical scenario tagged with anything
+	// absent from this list is skipped in the results.
 	//
-	// Never nil: a provider that declares nothing states an empty list, which
-	// is a claim, whereas null would be silence.
+	// Never nil: a provider that claims nothing states an empty list, which is
+	// a claim, whereas null would be silence.
 	Declared []string `json:"declared"`
+}
+
+// ReportVerdict is the two results of the run, "passed" or "failed", as the test
+// command decided them.
+type ReportVerdict struct {
+	Conformance string `json:"conformance"`
+	// OwnTests is present when the suite configures extension feature files with
+	// WithFeatures, even if none of them loads, and left out otherwise: steps
+	// alone test nothing.
+	OwnTests string `json:"ownTests,omitempty"`
 }
 
 // ReportResults says where the executed results live and in what format.
@@ -152,12 +156,19 @@ type ReportResults struct {
 }
 
 // buildReport assembles the envelope around a results payload already written.
-func (r *runner) buildReport(location, digest string) Report {
+// own is nil when the suite configures no extension feature files.
+func (r *runner) buildReport(location, digest string, conformance, own *phase) Report {
 	declared := r.caps.sorted()
 	tags := make([]string, 0, len(declared))
 	for _, capability := range declared {
 		tags = append(tags, capability.Tag())
 	}
+
+	verdict := ReportVerdict{Conformance: verdictOf(conformance.passed)}
+	if own != nil {
+		verdict.OwnTests = verdictOf(own.passed)
+	}
+	deviations, _ := r.splitDeviations(conformance.results)
 
 	return Report{
 		SchemaVersion: reportSchemaVersion,
@@ -177,7 +188,8 @@ func (r *runner) buildReport(location, digest string) Report {
 			BackendType: backendTypeOf(r.cfg.Control),
 		},
 		Declaration:     ReportDeclaration{Declared: tags},
-		KnownDeviations: r.cfg.KnownDeviations,
+		Verdict:         verdict,
+		KnownDeviations: deviations,
 		Results: ReportResults{
 			Format:        resultsFormatCucumberMessages,
 			FormatVersion: messagesProtocolVersion(),
@@ -185,6 +197,29 @@ func (r *runner) buildReport(location, digest string) Report {
 			Digest:        digest,
 		},
 	}
+}
+
+func verdictOf(passed bool) string {
+	if passed {
+		return "passed"
+	}
+	return "failed"
+}
+
+// removeReport removes what an earlier run of this suite left in the report
+// directory, so that a run that writes no report leaves none behind.
+func removeReport(name string) error {
+	dir := strings.TrimSpace(os.Getenv(ReportDirEnv))
+	if dir == "" || name == "" {
+		return nil
+	}
+	for _, extension := range []string{".json", ".ndjson"} {
+		err := os.Remove(filepath.Join(dir, reportBaseName(name)+extension))
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+	}
+	return nil
 }
 
 // observedProviderName is what the provider called itself, falling back to the
@@ -220,6 +255,18 @@ func (r *runner) writeReport(conformance, own *phase) {
 	if dir == "" {
 		return
 	}
+	if !conformance.complete || (own != nil && !own.complete) {
+		r.t.Logf("tck [%s]: no conformance report: the run is partial", r.cfg.Name)
+		return
+	}
+	// A report with no "failed" in it says the command passed. A step, factory or
+	// control that fails the caller's test makes that untrue.
+	failed := !conformance.passed || (own != nil && !own.passed)
+	if conformance.outside || (own != nil && own.outside) || (r.t.Failed() && !failed) {
+		r.t.Logf("tck [%s]: no conformance report: the test that called tck.Run was failed outside "+
+			"the scenarios, so the two results do not say how the command ends", r.cfg.Name)
+		return
+	}
 
 	results := conformance.messages.bytes()
 	if len(results) != 0 && own != nil {
@@ -253,7 +300,7 @@ func (r *runner) writeReport(conformance, own *phase) {
 	}
 
 	sum := sha256.Sum256(results)
-	report := r.buildReport(location, "sha256:"+hex.EncodeToString(sum[:]))
+	report := r.buildReport(location, "sha256:"+hex.EncodeToString(sum[:]), conformance, own)
 
 	data, err := json.MarshalIndent(report, "", "  ")
 	if err != nil {

@@ -386,7 +386,7 @@ func TestTheReportCarriesTheControlsBackendType(t *testing.T) {
 		{untypedControl{}, BackendTypeCustom},
 	} {
 		r := &runner{cfg: config{Name: "report", Control: tc.control}}
-		if got := r.buildReport("", "").Backend.BackendType; got != tc.want {
+		if got := r.buildReport("", "", &phase{}, nil).Backend.BackendType; got != tc.want {
 			t.Errorf("%s control: report says %q, want %q", tc.control.Description(), got, tc.want)
 		}
 	}
