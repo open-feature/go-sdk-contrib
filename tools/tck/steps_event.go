@@ -214,7 +214,9 @@ func theFlagShouldBePartOfTheEventPayload(ctx context.Context) error {
 }
 
 // theFlagShouldNotBePartOfTheEventPayload is the negation, for a change that
-// must not be reported against the flag under test.
+// must not be reported against the flag under test. An event without a list of
+// changed flags fails it: the list is optional, and a missing one says nothing
+// about which flags changed.
 func theFlagShouldNotBePartOfTheEventPayload(ctx context.Context) error {
 	state, err := stateFrom(ctx)
 	if err != nil {
@@ -234,7 +236,12 @@ func theFlagShouldNotBePartOfTheEventPayload(ctx context.Context) error {
 			"a \"the change event handler should have been executed\" step must come first")
 	}
 
-	if changed := recorder.last.FlagChanges; slices.Contains(changed, flag.key) {
+	changed := recorder.last.FlagChanges
+	if changed == nil {
+		return fmt.Errorf("the configuration-change event carried no list of changed flags, so it "+
+			"cannot say that %q was left out", flag.key)
+	}
+	if slices.Contains(changed, flag.key) {
 		return fmt.Errorf("the configuration-change event named [%s], expected it not to include %q",
 			strings.Join(changed, " "), flag.key)
 	}

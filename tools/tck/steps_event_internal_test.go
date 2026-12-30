@@ -142,3 +142,33 @@ func TestAnEventCannotBeForbiddenBeforeItself(t *testing.T) {
 		t.Errorf("the failure does not say why the step is unanswerable: %v", err)
 	}
 }
+
+// "Not part of the payload" can only be said of a list of changed flags: an
+// event without one says nothing about which flags changed.
+func TestAFlagIsNotPartOfAPayloadOnlyWithAList(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		changes []string
+		fails   bool
+	}{
+		{"no list at all", nil, true},
+		{"an empty list", []string{}, false},
+		{"a list without the flag", []string{"other"}, false},
+		{"a list with the flag", []string{"other", "flag"}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			state := newScenarioState(newConfig(nil))
+			state.flag = &flagUnderTest{key: "flag"}
+			recorder := newEventRecorder(openfeature.ProviderConfigChange, &state.clock)
+			recorder.last = &openfeature.EventDetails{
+				ProviderEventDetails: openfeature.ProviderEventDetails{FlagChanges: tc.changes},
+			}
+			state.recorders[openfeature.ProviderConfigChange] = recorder
+
+			err := theFlagShouldNotBePartOfTheEventPayload(withState(context.Background(), state))
+			if failed := err != nil; failed != tc.fails {
+				t.Errorf("the step failed: %v (%v), want %v", failed, err, tc.fails)
+			}
+		})
+	}
+}
