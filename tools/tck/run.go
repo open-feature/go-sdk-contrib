@@ -64,6 +64,11 @@ func Run(t *testing.T, opts ...Option) {
 		noResult(t, cfg.Name, fmt.Sprintf(format, args...))
 	}
 
+	// Before anything that can end the run without a report.
+	if err := removeReport(cfg.Name); err != nil {
+		none("an earlier conformance report could not be removed: %v", err)
+	}
+
 	// In force where the scenarios execute rather than only in this module's
 	// own tests, which is why it is here and not in a _test.go file. See
 	// canonicalAssetsDigest.
@@ -108,6 +113,16 @@ func Run(t *testing.T, opts ...Option) {
 	t.Logf("tck [%s]: backend under test is %s; claimed capabilities %s",
 		cfg.Name, cfg.Control.Description(), formatCapabilities(caps.sorted()))
 
+	// The Cucumber Messages stream is collected whether or not a report is
+	// requested. It costs one buffer, and the alternative is a code path that
+	// only ever runs in CI.
+	registerMessagesFormatter()
+	if !installMessagesSink(cfg.Name, &messagesSink{out: runStream{r}, skipReason: r.skipReason}) {
+		none("two suites named %q are running at once; suite names must be unique within a test "+
+			"binary, since they also scope the OpenFeature domain and the report filenames", cfg.Name)
+	}
+	defer removeMessagesSink(cfg.Name)
+
 	defer r.shutdown()
 
 	conformance := r.runPhase("conformance", func(t *testing.T, p *phase) {
@@ -118,6 +133,9 @@ func Run(t *testing.T, opts ...Option) {
 	})
 	// At once, so that nothing the own tests do can lose it.
 	r.printConformance(os.Stdout, conformance)
+	// The report is about conformance alone, and written before the own tests
+	// run, so its results hold the canonical scenarios and nothing else.
+	r.writeReport(conformance)
 
 	var own *phase
 	if cfg.ExtensionFeatures != nil {
@@ -137,12 +155,19 @@ type phase struct {
 	results     []scenarioResult
 	skipReasons map[string]skipReason
 
+	// messages is the run's Cucumber Messages stream. See messages.go.
+	messages lockedBuffer
+
 	// ran is set once the phase's subtest ran, and passed is its outcome.
 	ran, passed bool
 
 	// outside is set when the test that called Run was failed during the phase
 	// by something that is not one of its scenarios, which then give no result.
 	outside bool
+
+	// complete is set once every canonical scenario is known to have run. Only
+	// then does the run get a report.
+	complete bool
 }
 
 // runPhase runs one of the two phases as a subtest, which is what gives each its
@@ -175,7 +200,12 @@ func (r *runner) runFeatures(t *testing.T, features featureSet, extension func(*
 		Name:                r.cfg.Name,
 		ScenarioInitializer: r.initializeScenario(extension),
 		Options: &godog.Options{
-			Format: "pretty",
+			// Two formatters: the human-readable one on stdout, and the
+			// Messages stream the report references. Both are handed the same
+			// writer by godog, so the Messages formatter resolves its own sink
+			// rather than using it. Only the canonical run's stream is read. See
+			// messages.go.
+			Format: "pretty," + messagesFormatterName,
 			Output: os.Stdout,
 			// The canonical Gherkin comes embedded in the spec module this
 			// package depends on, so an adopting module needs no submodule and
@@ -184,7 +214,9 @@ func (r *runner) runFeatures(t *testing.T, features featureSet, extension func(*
 			Paths: features.paths,
 			// Scenarios become subtests of t.
 			TestingT: t,
-			// Serial. See the doc comment of Run.
+			// Serial. See the doc comment of Run. The Messages formatter also
+			// depends on it: godog has no scenario-finished event, so the
+			// formatter closes a test case when the run moves on.
 			Concurrency: 1,
 			// An undefined or pending step is a failure, not a silent pass. The
 			// canonical feature files come from the specification, so a step with
@@ -250,6 +282,27 @@ type runner struct {
 
 	// phase is the run in progress; see current.
 	phase *phase
+
+	// providerName is what the provider called itself, observed from the last
+	// scenario that registered one.
+	providerName string
+}
+
+// runStream writes into the stream of the run in progress.
+type runStream struct{ r *runner }
+
+func (s runStream) Write(p []byte) (int, error) {
+	s.r.mu.Lock()
+	defer s.r.mu.Unlock()
+	return s.r.current().messages.Write(p)
+}
+
+// skipReason is why the suite refused a scenario of the run in progress, or "".
+// The Messages formatter asks, godog's formatter events carrying no reason.
+func (r *runner) skipReason(scenarioID string) string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.current().skipReasons[scenarioID].text
 }
 
 // current is the run in progress. It is created on first use because tests build
@@ -293,7 +346,8 @@ func (r *runner) initializeScenario(extension func(*godog.ScenarioContext)) func
 // Returning an error wrapping godog.ErrSkip skips the scenario and every step
 // in it without failing the suite, which is exactly the semantics an
 // unclaimed capability calls for: the scenario is reported, visibly, as not
-// run.
+// run. godog reports every step of such a scenario to the formatter as
+// SKIPPED, so the Messages stream says so too.
 func (r *runner) beforeScenario(ctx context.Context, sc *godog.Scenario) (context.Context, error) {
 	if capability, expired := expiredReservation(sc); expired {
 		return ctx, fmt.Errorf(
@@ -363,6 +417,11 @@ func (r *runner) beforeScenario(ctx context.Context, sc *godog.Scenario) (contex
 // is not an error.
 func (r *runner) afterScenario(ctx context.Context, _ *godog.Scenario, _ error) (context.Context, error) {
 	if state, stateErr := stateFrom(ctx); stateErr == nil {
+		if state.providerName != "" {
+			r.mu.Lock()
+			r.providerName = state.providerName
+			r.mu.Unlock()
+		}
 		return ctx, state.teardown()
 	}
 	// Returning err here would have godog report it a second time, as the

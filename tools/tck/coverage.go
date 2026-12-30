@@ -156,6 +156,7 @@ func (r *runner) checkCanonicalCoverage(t *testing.T, p *phase) {
 	r.mu.Unlock()
 
 	if len(gaps) == 0 {
+		p.complete = true
 		return
 	}
 

@@ -263,7 +263,8 @@ tck.WithKnownDeviations(
 
 A deviation explains a capability you do not claim, or a basic scenario that fails, which it names in
 `Scenario`. It is shown in the output and **never changes a result**: a run with a failing basic
-scenario still fails, and naming a claimed capability is a configuration error. **What a deviation is
+scenario still fails, and naming a claimed capability is a configuration error, as is an issue that
+is not an absolute URI. **What a deviation is
 for, and why a failed scenario is not yet one, are [Appendix F's "Known deviations"][appendix-f-deviations]**
 — read it before writing one. The short version, because it is where adopters go wrong: an entry
 asserts the provider fails to do something it is *required* to do, so find the requirement first.
@@ -293,8 +294,8 @@ serve.
 
 A control also states how it drives the backend, by implementing `tck.BackendTyper`:
 `tck.BackendTypeHTTP` for the normative HTTP control API, `tck.BackendTypeInProcess` for the narrow
-allowance below. Both controls shipped here answer already. A control of your own that says nothing
-is taken to be `tck.BackendTypeCustom`, so only an author who drives the backend one of those two
+allowance below. Both controls shipped here answer already. A control of your own that says nothing,
+or anything else, is taken to be `tck.BackendTypeCustom`, so only an author who drives the backend one of those two
 ways writes anything:
 
 ```go
@@ -504,6 +505,130 @@ The split was weighed and declined: a second module needs its own version and re
 and a home for `BackendEndpoint` that both modules can see — which is this package, so the second
 module would import the first and buy nothing but a second coordinate to publish.
 
+## Conformance reports
+
+Set `TCK_REPORT_DIR` and each suite writes two files: an envelope at `<dir>/<name>.json` conforming
+to the [report schema][report-schema], and the results it references at `<dir>/<name>.ndjson`, a
+[Cucumber Messages][cucumber-messages] stream. A relative directory is relative to the package's. For one directory over
+all the modules `make tck` runs, pass an absolute one: `TCK_REPORT_DIR=$PWD/reports make tck`.
+
+```console
+$ cd tools/tck
+$ TCK_REPORT_DIR=./reports go test -run TestInMemoryProvider .
+$ jq . reports/in-memory.json
+{
+  "schemaVersion": "1",
+  "provider": { "name": "InMemoryProvider", "language": "go", "configuration": "in-memory" },
+  "sdk": { "name": "github.com/open-feature/go-sdk", "version": "v1.20.0" },
+  "tck": {
+    "implementation": "go-sdk-contrib/tools/tck",
+    "version": "0.1.0",
+    "specRevision": "10b1a610ed0afe6bf0e38b441d7362f5a76cb47d",
+    "specRelease": "specification/assets/provider-tck/v0.1.0"
+  },
+  "backend": {
+    "description": "the Go SDK's memprovider.InMemoryProvider, rebuilt per scenario",
+    "backendType": "in-process"
+  },
+  "declaration": {
+    "declared": ["@disabled-flags", "@fully-typed-values", "@large-integers", "@object", "@standard-reasons", "@string-typing", "@variants"]
+  },
+  "conformance": "passed",
+  "results": {
+    "format": "cucumber-messages",
+    "formatVersion": "34.2.1",
+    "location": "in-memory.ndjson",
+    "digest": "sha256:78d8cc6701bb7b9c50699497e9a748376032358ff8aa9da34a9e196321b95ec3"
+  }
+}
+```
+
+The envelope says what was tested, what the provider claims and whether conformance passed; it does
+not contain the results, because a Messages stream carries the feature sources and a consumer deciding
+whether it cares about a report should not have to fetch a whole run to find out. `results.digest`
+covers the payload byte for byte.
+
+**The report is about conformance only.** `conformance` is `passed` or `failed` for the canonical
+scenarios, and the results file holds those alone. Your own tests show their result in the console and
+fail the command when one fails, so the command can fail while the report says `passed`.
+`knownDeviations` carries each current entry with the `capability` or the `scenario` it names; an
+outdated one is left out.
+
+`TCK_REPORT_DIR` is an environment variable rather than an option so that emitting a report is a
+property of the run and not of the code: CI sets it, a developer does not, and no adopter edits a
+line to publish one. Unset means no report, which is not an error. It selects an **output** and is
+not a run gate.
+
+Several suites write their own pair of files each, named after `tck.WithName` with anything but
+letters, digits, `.`, `-` and `_` made a hyphen, so give suites that write into one directory
+different names.
+
+Two adjacent fields mean different things. `provider.configuration` is the provider's own mode —
+which of several materially different configurations was tested — and comes from `tck.WithName`.
+`backend.backendType` is how the suite drove the backend, and comes from the control's own
+`BackendType()`, `custom` when it has none. The backend's named flag configuration,
+`tck.WithBackendConfiguration`, does not appear in a report at all.
+
+### When no report is written
+
+A failed canonical scenario is in the report. A partial run is not: if a canonical scenario that should
+have run did not, say under a `go test -run` selector, or if the run has no result, as when the backend
+never starts or a run-integrity check fails, the suite writes nothing. Nor does it when the test that
+called `tck.Run` was failed outside the canonical scenarios while they ran. It removes what an earlier
+run left under its name before it does anything else, so a suite that ran never leaves an older report
+behind. One that `-run` leaves out altogether is not run and touches nothing.
+
+The report is written as soon as the canonical scenarios have run, before your own tests start. A
+capability-gated scenario is in the results as `SKIPPED` with its reason.
+
+### Why Cucumber Messages, and why this exists in Go first
+
+Messages already specifies the per-scenario outcome, the tags, the executed feature source and the
+identity of a Scenario Outline row; restating them in the report schema would have meant versioning
+them and giving the same fact two places to disagree. Reading them needs no bespoke tooling — every
+scenario is a `pickle`, every result a `testCase` with one `testStepFinished` per step, and a
+scenario's outcome is the most severe of its step results.
+
+The row identity matters more than it looks. `feature` and `name` together do not identify a result:
+the type-mismatch matrix in `errors.feature` is eight rows sharing one name. A pickle's
+`astNodeIds` end with the id of the `Examples` table row it was expanded from and the stream carries
+the `gherkinDocument` those ids belong to, so the row is recoverable from the stream alone — and a
+*skipped* row is identified the same way, which matters because the capability gate stops a scenario
+before its first step.
+
+**Go is the language that needed this most**, because godog counts a capability-gated skip in its
+**passed** tally. Appendix F is unambiguous that such a scenario is reported as skipped with its
+reason and never as passed. The suite prints its own tally for that reason, and the report accounts
+for every canonical scenario with the reason in `testStepResult.message`.
+
+godog ships no Messages formatter — it registers `cucumber`, `events`, `junit`, `pretty` and
+`progress` — so [`messages.go`](./messages.go) is one, registered through the public `godog.Format`
+plugin interface. Its JUnit output was not a usable fallback: a gated skip comes out as
+`skipped="0"` on the suite, in a non-standard `<error type="skipped">` element, with the step text
+where the skip reason should be. That is not incidental. godog's formatter *events* report a gated
+scenario correctly, as `Skipped` for every step; its internal *storage* additionally holds a `FAILED`
+result for the first step, which is what the built-in formatters read. A formatter built on the
+events is right for the same reason the built-in ones are wrong. One thing the interface cannot
+supply: `Skipped(pickle, step, definition)` carries no error, so the gating capability comes from the
+gate itself and lands in `TestStepResult.message`.
+
+### What identifies a report
+
+`tck.specRevision` is the open-feature/spec commit the assets came from and `tck.specRelease` the
+tag of the assets module at it, both from [`revision.go`](./revision.go). They are written by hand,
+because a library package's test binary carries no module build information and the TCK always runs
+inside one; `TestSpecRevisionIsRecorded` compares them with the pin in [`go.mod`](./go.mod).
+`tck.version` is the release-please constant in [`version.go`](./version.go), and `sdk.version` comes
+from `go list -m` in the package under test. Where the go command cannot say, the suite fails rather
+than write a report without it.
+
+`provider.name` is what the provider reports through its own metadata, not `tck.WithName`, which is
+chosen to read well in a failure message and is therefore the *configuration*. No standard results
+format has a slot for the subject under test — Messages records the runner, the runtime and the
+machine — which is why the envelope has to name it. `declaration.declared` stays in the envelope
+because it is an *input* to reading the results rather than a summary of them: a `SKIPPED` scenario
+says the question was not put, with the reason beside it, and the declaration says what was claimed.
+
 ## The self-tests
 
 Three suites run against providers from the SDK itself. They need no Docker and finish in
@@ -565,5 +690,7 @@ already depends on cache invalidation working, without saying so.
 [appendix-f-impl]: https://github.com/open-feature/spec/blob/main/specification/appendix-f-provider-conformance.md#implementing-the-suite-in-a-language
 [appendix-f-nobackend]: https://github.com/open-feature/spec/blob/main/specification/appendix-f-provider-conformance.md#providers-with-no-backend
 [control-api]: https://github.com/open-feature/spec/blob/main/specification/assets/provider-tck/openapi/control-api.yaml
+[cucumber-messages]: https://github.com/cucumber/messages
+[report-schema]: https://github.com/open-feature/spec/blob/main/specification/assets/provider-tck/report/conformance-report.schema.json
 [gosdk-552]: https://github.com/open-feature/go-sdk/issues/552
 [tracking]: https://github.com/open-feature/spec/issues/417

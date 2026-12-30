@@ -21,19 +21,8 @@ import (
 // It does not license providers that have a backend to test themselves this
 // way — see BackendControl.
 func TestInMemoryProvider(t *testing.T) {
-	control := &updatingMemoryControl{}
-
-	Run(t,
+	Run(t, append(inMemoryBackend(),
 		WithName("in-memory"),
-		WithControl(control),
-		WithProvider(func(context.Context) (openfeature.FeatureProvider, error) {
-			flags, err := CanonicalFlagSet()
-			if err != nil {
-				return nil, err
-			}
-			control.provider = memprovider.NewInMemoryProvider(flags)
-			return control.provider, nil
-		}),
 		// Every omission is a fact about memprovider rather than a
 		// convenience:
 		//
@@ -69,18 +58,44 @@ func TestInMemoryProvider(t *testing.T) {
 		// memprovider used to return the caller's default for a disabled flag
 		// and attach a GENERAL resolution error to it, so all four rows failed
 		// on the empty error-code assertion. go-sdk#574 dropped the error.
-		WithCapabilities(
-			Events,
-			ConfigurationChange,
-			Object,
-			Variants,
-			LargeIntegers,
-			StandardReasons,
-			StringTyping,
-			FullyTypedValues,
-			DisabledFlags,
-		),
-	)
+		WithCapabilities(inMemoryCapabilities()...),
+	)...)
+}
+
+// inMemoryBackend is the control and the provider factory of the self-tests
+// that drive memprovider.InMemoryProvider. They come as a pair because a flag
+// change has to reach the instance the factory has just built.
+func inMemoryBackend() []Option {
+	control := &updatingMemoryControl{}
+
+	return []Option{
+		WithControl(control),
+		WithProvider(func(context.Context) (openfeature.FeatureProvider, error) {
+			flags, err := CanonicalFlagSet()
+			if err != nil {
+				return nil, err
+			}
+			control.provider = memprovider.NewInMemoryProvider(flags)
+			return control.provider, nil
+		}),
+	}
+}
+
+// inMemoryCapabilities is everything memprovider.InMemoryProvider can honestly
+// claim. Every self-test that drives this backend shares it, so a capability the
+// provider turns out not to have is withdrawn once rather than per copy.
+func inMemoryCapabilities() []Capability {
+	return []Capability{
+		Events,
+		ConfigurationChange,
+		Object,
+		Variants,
+		LargeIntegers,
+		StandardReasons,
+		StringTyping,
+		FullyTypedValues,
+		DisabledFlags,
+	}
 }
 
 // plainMemoryControl is a backend control over memprovider.InMemoryProvider
