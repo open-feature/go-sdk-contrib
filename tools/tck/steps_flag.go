@@ -73,7 +73,7 @@ func aContextContainingATargetingKey(ctx context.Context, targetingKey string) e
 		return err
 	}
 
-	state.evalContext = openfeature.NewEvaluationContext(targetingKey, nil)
+	state.evalContext = openfeature.NewEvaluationContext(targetingKey, state.evalContext.Attributes())
 	return nil
 }
 

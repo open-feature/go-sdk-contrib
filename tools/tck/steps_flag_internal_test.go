@@ -310,3 +310,23 @@ func TestAnEmptyErrorCodeAlsoRequiresNoError(t *testing.T) {
 		t.Errorf("the failure does not name the returned error: %v", err)
 	}
 }
+
+// A targeting key stated after other context keys keeps them.
+func TestSettingTheTargetingKeyKeepsTheContext(t *testing.T) {
+	state := newScenarioState(newConfig([]Option{WithName(t.Name())}))
+	ctx := withState(context.Background(), state)
+
+	if err := aContextContainingAKey(ctx, "color", "String", "red"); err != nil {
+		t.Fatal(err)
+	}
+	if err := aContextContainingATargetingKey(ctx, "user-1"); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := state.evalContext.TargetingKey(); got != "user-1" {
+		t.Errorf("targeting key is %q, want user-1", got)
+	}
+	if got := state.evalContext.Attribute("color"); got != "red" {
+		t.Errorf("color is %v after setting the targeting key, want red", got)
+	}
+}
