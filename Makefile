@@ -28,18 +28,23 @@ e2e:
 	go clean -testcache && go list -f '{{.Dir}}/...' -m | xargs -I{} go test -timeout=15m -tags=e2e {}
 	status=0; for dir in $(TCK_GO_MOD_DIRS); do go test -timeout=3m -tags=tck -run '^$$' $$dir/... || status=1; done; exit $$status
 # -v, because go test over a package list discards all output of a passing package. Lines are cut at
-# TCK_LINE_LIMIT bytes: a single provider warning can run to megabytes and repeat for every flag sync.
-# The suites' result lines are printed again at the end, and added to the job summary in CI.
-TCK_LINE_LIMIT ?= 2000
+# 2000 bytes: a single provider warning can run to megabytes and repeat for every flag sync. The
+# suites' result lines are printed again at the end, and added to the job summary in CI.
+#
+# The exit status never depends on that text: a module passed only if the marker written after its
+# go test succeeded exists.
 tck:
-	@log=$$(mktemp); for dir in $(TCK_GO_MOD_DIRS); do \
-		{ go test -v -count=1 -timeout=$(TCK_TIMEOUT) -tags=tck $$dir/... 2>&1 || echo "make tck: $$dir failed"; } \
-			| cut -b1-$(TCK_LINE_LIMIT) | tee -a $$log; \
+	@tmp=$$(mktemp -d) || exit 1; status=0; n=0; \
+	for dir in $(TCK_GO_MOD_DIRS); do \
+		n=$$((n + 1)); \
+		{ go test -v -count=1 -timeout=$(TCK_TIMEOUT) -tags=tck $$dir/... 2>&1 && : > "$$tmp/$$n.passed"; } \
+			| cut -b1-2000 | tee -a "$$tmp/log"; \
+		[ -f "$$tmp/$$n.passed" ] || { status=1; printf '\nmake tck: %s failed\n' "$$dir" | tee -a "$$tmp/log"; }; \
 	done; \
-	results=$$(grep -E '^(tck \[|make tck: )' $$log); rm -f $$log; \
+	results=$$(grep -aE '^(tck \[|tck: |make tck: )' "$$tmp/log" 2>/dev/null); rm -rf "$$tmp"; \
 	printf '\n== Provider TCK results ==\n%s\n' "$$results"; \
 	if [ -n "$$GITHUB_STEP_SUMMARY" ]; then printf '### Provider TCK\n\n```\n%s\n```\n' "$$results" >> "$$GITHUB_STEP_SUMMARY"; fi; \
-	case "$$results" in *"make tck: "*) exit 1 ;; esac
+	exit $$status
 
 lint:
 	go install -v github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)

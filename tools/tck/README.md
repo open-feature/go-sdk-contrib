@@ -350,9 +350,9 @@ go test -tags=tck -timeout=20m -v ./...  # equivalently, from inside a conforman
 passes, so without it a green run shows nothing: no result, no claims, no skips.
 
 `make tck` is `go test -v -count=1 -timeout=20m -tags=tck ./...` over the conformance modules — the
-modules named `tck` under a component directory. It cuts log lines at `TCK_LINE_LIMIT` bytes (2000),
-repeats every suite's result lines at the end, and adds them to the job summary in GitHub Actions; it
-fails when any suite fails. `make e2e` is the same sweep over the other modules
+modules named `tck` under a component directory. It cuts log lines at 2000 bytes, repeats every suite's
+result lines at the end, and adds them to the job summary in GitHub Actions; it fails unless every
+suite is known to have succeeded. `make e2e` is the same sweep over the other modules
 under `-tags=e2e`, and then those same conformance modules again under `-tags=tck` with an empty
 `-run` pattern, which builds them and runs nothing. The two targets are the two halves of one
 partition of the module list, and **the directory is the whole of the selector**.
