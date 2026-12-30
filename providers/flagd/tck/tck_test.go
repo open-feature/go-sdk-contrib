@@ -20,8 +20,8 @@ import (
 // separately conformant, and any difference between the two results is one an
 // application would see when it switches resolver.
 //
-// README.md has what each resolver declares, the known deviation and the tally
-// to read a red run against.
+// README.md has what each resolver declares and the tally to read a red run
+// against.
 
 const (
 	// The testbed's Compose service running flagd and its launchpad.
@@ -36,24 +36,6 @@ const (
 	// the stack must stay up for the whole suite, and simulated outages belong
 	// to the control API.
 	unavailablePort = 9999
-)
-
-var (
-	// Shared by both suites: the two resolvers coerce identically, so the
-	// defect is in the provider layer above either transport.
-	numericCoercionDeviation = tck.TrackedDeviation(
-		tck.NumericCoercion,
-		"https://github.com/open-feature/go-sdk-contrib/issues/923",
-		"The lossy half of the coercion rule is not enforced: evaluating float-flag (0.5) "+
-			"through GetIntDetails returns 0 with no error code, rather than TYPE_MISMATCH with "+
-			"the code default, so the fractional part is discarded silently. The lossless half "+
-			"works and is not the defect: integer-flag (10) requested as a float is widened to 10 "+
-			"with reason STATIC and no error code, which is why the capability is declared rather "+
-			"than withheld. Both resolvers behave identically in both directions. One further "+
-			"@numeric-coercion scenario fails here for a reason that is NOT the provider's: it asks "+
-			"for integral-float-flag (10.0) as an integer, and that flag is absent from every "+
-			"released flagd-testbed, so it fails with FLAG_NOT_FOUND "+
-			"(open-feature/flagd-testbed#392).")
 )
 
 // TestFlagdRPCConformance runs the suite against the RPC resolver.
@@ -80,7 +62,6 @@ func TestFlagdRPCConformance(t *testing.T) {
 		//     here is the provider's: Go's ResolveIntValue is int64 and has
 		//     room for both values.
 		//
-		// tck.NumericCoercion is declared with a known deviation below.
 		// README.md has the rest of the table.
 		capabilities: []tck.Capability{
 			tck.Events,
@@ -95,10 +76,6 @@ func TestFlagdRPCConformance(t *testing.T) {
 			tck.UnavailableInit,
 			tck.StringTyping,
 			tck.FullyTypedValues,
-		},
-
-		knownDeviations: []tck.KnownDeviation{
-			numericCoercionDeviation,
 		},
 
 		// The RPC resolver asks flagd to resolve each flag, so it is ready as
@@ -122,9 +99,7 @@ func TestFlagdInProcessConformance(t *testing.T) {
 		// PROVIDER_ERROR once the retry grace period expires.
 		//
 		// tck.Reinitialization and tck.LargeIntegers are withheld for the
-		// reasons the RPC suite gives, and tck.NumericCoercion coerces
-		// identically in both directions, which is why one deviation covers
-		// both suites.
+		// reasons the RPC suite gives.
 		capabilities: []tck.Capability{
 			tck.Events,
 			tck.Lifecycle,
@@ -139,10 +114,6 @@ func TestFlagdInProcessConformance(t *testing.T) {
 			tck.UnavailableInit,
 			tck.StringTyping,
 			tck.FullyTypedValues,
-		},
-
-		knownDeviations: []tck.KnownDeviation{
-			numericCoercionDeviation,
 		},
 
 		// In-process syncs the whole ruleset before reporting ready, so it
@@ -161,15 +132,14 @@ func TestFlagdInProcessConformance(t *testing.T) {
 // conformanceSuite is the per-resolver configuration: everything the two
 // suites differ in, and nothing else.
 type conformanceSuite struct {
-	name            string
-	backendPort     int
-	resolver        flagd.ProviderOption
-	extensionTag    string
-	capabilities    []tck.Capability
-	knownDeviations []tck.KnownDeviation
-	readyTimeout    time.Duration
-	deadlineMs      int
-	gracePeriod     int
+	name         string
+	backendPort  int
+	resolver     flagd.ProviderOption
+	extensionTag string
+	capabilities []tck.Capability
+	readyTimeout time.Duration
+	deadlineMs   int
+	gracePeriod  int
 }
 
 func runConformance(t *testing.T, suite conformanceSuite) {
@@ -261,7 +231,6 @@ func runConformance(t *testing.T, suite conformanceSuite) {
 		}),
 
 		tck.WithCapabilities(suite.capabilities...),
-		tck.WithKnownDeviations(suite.knownDeviations...),
 
 		tck.WithReadyTimeout(suite.readyTimeout),
 		tck.WithEventTimeout(15*time.Second),
