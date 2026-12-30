@@ -92,9 +92,11 @@ func anUnavailableProvider(ctx context.Context) (context.Context, error) {
 		return ctx, errors.New("the factory from tck.WithUnavailableProvider returned a nil provider")
 	}
 
-	// The context bounds Init, which goes on after this step returns, so it is
-	// released when the scenario ends rather than here.
-	initCtx, cancel := context.WithTimeout(ctx, state.cfg.readyTimeout())
+	// Init goes on after this step returns, so its context is cancelled when
+	// the scenario ends rather than here. It has no deadline: an error it
+	// produced would be the very event the scenario waits for the provider to
+	// report.
+	initCtx, cancel := context.WithCancel(ctx)
 	state.release = append(state.release, cancel)
 
 	panicValue, regErr := startProvider(initCtx, state.cfg.domain(), provider)

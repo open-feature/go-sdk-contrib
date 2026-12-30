@@ -151,3 +151,38 @@ func TestTheProviderIsReplacedAtTheEndOfItsScenario(t *testing.T) {
 		t.Errorf("after its scenario the domain still holds %q, want the no-op provider", name)
 	}
 }
+
+// patientProvider gives up only when its context ends.
+type patientProvider struct{ openfeature.NoopProvider }
+
+func (patientProvider) Init(openfeature.EvaluationContext) error { return nil }
+func (patientProvider) Shutdown()                                {}
+
+func (patientProvider) InitWithContext(ctx context.Context, _ openfeature.EvaluationContext) error {
+	<-ctx.Done()
+	return ctx.Err()
+}
+
+func (patientProvider) ShutdownWithContext(context.Context) error { return nil }
+
+// The error an @unavailable scenario waits for has to be the provider's own. A
+// deadline on the context given to Init would produce one by itself, for a
+// provider that never notices its backend is gone.
+func TestAnUnavailableProvidersInitHasNoDeadline(t *testing.T) {
+	ctx := stepContext(t,
+		WithReadyTimeout(200*time.Millisecond),
+		WithUnavailableProvider(func(context.Context) (openfeature.FeatureProvider, error) {
+			return patientProvider{}, nil
+		}))
+
+	ctx, err := anUnavailableProvider(ctx)
+	if err != nil {
+		t.Fatalf("registering: %v", err)
+	}
+	if err := aEventHandler(ctx, "error"); err != nil {
+		t.Fatalf("adding the handler: %v", err)
+	}
+	if err := theEventHandlerShouldHaveBeenExecutedWithin(ctx, "error", 1000); err == nil {
+		t.Fatal("an error event from a provider that never gave up: the suite ended its Init for it")
+	}
+}
