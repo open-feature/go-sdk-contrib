@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"strings"
 
+	"github.com/cucumber/godog"
 	"github.com/open-feature/go-sdk/openfeature"
 )
 
@@ -16,6 +18,32 @@ import (
 // small — two fields, and no test infrastructure of the adopter's own.
 //
 // See tck.WithFeatures and tck.WithSteps.
+
+// checkStepDefinitions registers the adopter's steps once, and reports one that
+// cannot be registered: godog panics on a bad expression or handler.
+func checkStepDefinitions(register func(*godog.ScenarioContext)) (err error) {
+	godog.TestSuite{
+		Name: "step definition check",
+		ScenarioInitializer: func(sc *godog.ScenarioContext) {
+			defer func() {
+				if broken := recover(); broken != nil {
+					err = fmt.Errorf("tck.WithSteps: a step definition cannot be registered: %v", broken)
+				}
+			}()
+			register(sc)
+		},
+		Options: &godog.Options{
+			Format: "progress",
+			Output: io.Discard,
+			// A scenario without steps: godog runs none of the hooks for it.
+			FeatureContents: []godog.Feature{{
+				Name:     "check.feature",
+				Contents: []byte("Feature: check\n  Scenario: nothing\n"),
+			}},
+		},
+	}.Run()
+	return err
+}
 
 // ClientFromContext returns the OpenFeature client for the provider under test,
 // for use from a step definition registered through tck.WithSteps.

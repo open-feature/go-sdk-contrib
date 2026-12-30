@@ -347,6 +347,14 @@ func (c *config) validate() error {
 
 	problems = append(problems, c.validateProviderSource()...)
 
+	// With feature files the own tests register the steps; without one nothing
+	// would, and a definition that cannot be registered would pass unseen.
+	if c.ExtensionSteps != nil && c.ExtensionFeatures == nil {
+		if err := checkStepDefinitions(c.ExtensionSteps); err != nil {
+			problems = append(problems, err)
+		}
+	}
+
 	if err := validateAdopterTags(c.IncludeTags, c.ExcludeTags); err != nil {
 		problems = append(problems, err)
 	}

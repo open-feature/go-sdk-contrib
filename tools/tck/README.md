@@ -127,7 +127,9 @@ left unclaimed whose scenarios alone test a `MUST` is marked: `@lifecycle` (requ
 scenario, so a `-run` selection that leaves some out fails. A run-integrity check that fails, such as
 a changed asset set or a reserved or unknown tag on a collected scenario, means there is **no result**:
 the test fails before any scenario runs. A result is also **no result** when a step, factory or
-control of your own fails the test that called `tck.Run` while its scenarios run. A failure stays a failure: a hook that
+control of your own fails the test that called `tck.Run` while its scenarios run. A step definition of
+yours that cannot be registered, with no feature file for it to serve, is a configuration error and
+so gives no result either. A failure stays a failure: a hook that
 turns one into `godog.ErrSkip` still fails the run. Leaving a capability unclaimed is the only
 way to skip its scenarios, and there is no switch that lets a partial or failing run pass. [Appendix F's "When a run
 passes"][appendix-f-passes] is the rule.
