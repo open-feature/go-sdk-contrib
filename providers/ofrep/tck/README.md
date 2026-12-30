@@ -63,11 +63,14 @@ decoding doing it by accident.
 
 Every scenario that runs passes on `flagd-testbed:v3.13.0`, and no known deviation is recorded.
 
-On `flagd-testbed:v3.8.0` this suite failed between 3 and 41 scenarios at random: flagd reported ready
-before it served the flags, and this provider has no initialisation to block on.
+On `flagd-testbed:v3.8.0` this suite failed between 3 and 41 scenarios. Three always failed, on flags
+that image did not serve: `integral-float-flag` and `large-integer-flag`, which
+[flagd-testbed#392][testbed-392] added. Up to 38 more failed at random, because flagd reported ready
+before it served the flags and this provider has no initialisation to block on.
 [flagd#2050][flagd-2050] makes flagd wait for its flag store, and the pinned image has it. A
 `FLAG_NOT_FOUND` or a stale value on a served flag is a failure to investigate, not noise.
 
+[testbed-392]: https://github.com/open-feature/flagd-testbed/pull/392
 [flagd-2050]: https://github.com/open-feature/flagd/pull/2050
 
 [appendix-f-ci]: https://github.com/open-feature/spec/blob/main/specification/appendix-f-provider-conformance.md#running-the-suite-in-ci
