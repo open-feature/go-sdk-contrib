@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"slices"
-	"sort"
 	"strings"
 	"sync"
 	"testing"
@@ -117,7 +116,6 @@ func Run(t *testing.T, opts ...Option) {
 		own = r.runPhase("own tests", r.runOwnTests)
 	}
 
-	r.reportSkips()
 	r.printResults(os.Stdout, conformance, own)
 }
 
@@ -218,24 +216,10 @@ type runner struct {
 	caps capabilitySet
 	t    *testing.T
 
-	mu    sync.Mutex
-	skips []skippedScenario
+	mu sync.Mutex
 
 	// phase is the run in progress; see current.
 	phase *phase
-}
-
-// skippedScenario records a scenario that did not run because the capability it
-// needs was not claimed.
-//
-// inexpressible carries the property of the Go SDK that made the declaration
-// impossible, and is empty for the ordinary case. The two are kept apart all
-// the way to the printed reason because only the first describes the provider.
-// See inexpressibleCapabilities.
-type skippedScenario struct {
-	name          string
-	capability    Capability
-	inexpressible string
 }
 
 // current is the run in progress. It is created on first use because tests build
@@ -317,7 +301,6 @@ func (r *runner) beforeScenario(ctx context.Context, sc *godog.Scenario) (contex
 
 	if capability, missing := r.missingCapability(sc); missing {
 		reason, inexpressible := capability.IsInexpressible()
-		r.recordSkip(sc.Name, capability, reason)
 		if inexpressible {
 			r.noteSkip(sc.Id, skipReason{byGate: true, text: fmt.Sprintf(
 				"requires %s, which the Go SDK cannot express, so this says nothing about the provider",
@@ -495,81 +478,6 @@ func unknownCapabilityTag(sc *godog.Scenario) (string, bool) {
 // back.
 func isCanonicalScenario(sc *godog.Scenario) bool {
 	return strings.HasPrefix(sc.Uri, featuresPath+"/")
-}
-
-func (r *runner) recordSkip(scenario string, capability Capability, inexpressible string) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.skips = append(r.skips, skippedScenario{
-		name:          scenario,
-		capability:    capability,
-		inexpressible: inexpressible,
-	})
-}
-
-// reportSkips prints every capability-gated skip with its reason.
-//
-// A conformance suite that quietly goes green on scenarios it did not run is
-// worse than no suite at all, so the skips and the reason for each are
-// surfaced next to the result rather than left to be inferred from a scenario
-// count.
-func (r *runner) reportSkips() {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-
-	if len(r.skips) == 0 {
-		r.t.Logf("tck [%s]: every applicable scenario ran; no capability was left unclaimed",
-			r.cfg.Name)
-		return
-	}
-
-	sorted := make([]skippedScenario, len(r.skips))
-	copy(sorted, r.skips)
-	sort.Slice(sorted, func(i, j int) bool {
-		if sorted[i].capability != sorted[j].capability {
-			return sorted[i].capability < sorted[j].capability
-		}
-		return sorted[i].name < sorted[j].name
-	})
-
-	withheld, unaskable := 0, 0
-	for _, s := range sorted {
-		if s.inexpressible == "" {
-			withheld++
-		} else {
-			unaskable++
-		}
-	}
-
-	// The headline splits the two only when both are present, so the common
-	// case reads as it always did. Conflating them would tell a reader that a
-	// provider declined something no provider in this language can be asked.
-	headline := fmt.Sprintf("tck [%s]: %d scenario(s) skipped as not claimed.",
-		r.cfg.Name, len(sorted))
-	if unaskable > 0 {
-		headline = fmt.Sprintf(
-			"tck [%s]: %d scenario(s) skipped -- %d as not claimed by this "+
-				"provider, %d because the Go SDK cannot express it and no provider here could.",
-			r.cfg.Name, len(sorted), withheld, unaskable)
-	}
-
-	report := []string{
-		headline,
-		"These were NOT run and are NOT part of the conformance result:",
-	}
-	for _, s := range sorted {
-		report = append(report,
-			fmt.Sprintf("  - %s", s.name),
-			fmt.Sprintf("      needs %s (tag %s)", s.capability, s.capability.Tag()))
-		if s.inexpressible != "" {
-			report = append(report,
-				fmt.Sprintf("      the Go SDK cannot express it, so this says nothing about the provider: %s",
-					s.inexpressible))
-		}
-	}
-	report = append(report, "Claimed capabilities: "+formatCapabilities(r.caps.sorted()))
-
-	r.t.Log(strings.Join(report, "\n"))
 }
 
 // shutdown releases a provider still registered when the suite ends. Each

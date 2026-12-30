@@ -1230,7 +1230,7 @@ func TestAnInexpressibleCapabilitySkipsWithItsOwnReason(t *testing.T) {
 	}
 	r := &runner{caps: caps, cfg: config{Name: "gate", Control: stubControl{}}, t: t}
 
-	_, hookErr := r.beforeScenario(context.Background(), scenarioWithTags("huge", "@large-integers"))
+	_, hookErr := r.beforeScenario(context.Background(), withID("1", scenarioWithTags("huge", "@large-integers")))
 	if hookErr == nil {
 		t.Fatal("a scenario needing a capability the SDK cannot express was allowed to run")
 	}
@@ -1246,7 +1246,7 @@ func TestAnInexpressibleCapabilitySkipsWithItsOwnReason(t *testing.T) {
 
 	// The ordinary case must not pick up the new wording, or every withheld
 	// capability starts reading as a language limitation.
-	_, plainErr := r.beforeScenario(context.Background(), scenarioWithTags("outage", "@stale"))
+	_, plainErr := r.beforeScenario(context.Background(), withID("2", scenarioWithTags("outage", "@stale")))
 	if plainErr == nil {
 		t.Fatal("an undeclared capability did not skip its scenario")
 	}
@@ -1254,23 +1254,14 @@ func TestAnInexpressibleCapabilitySkipsWithItsOwnReason(t *testing.T) {
 		t.Errorf("a capability the provider simply withheld was reported as inexpressible: %v", plainErr)
 	}
 
-	// And the end-of-run summary keeps them apart too, since that is what an
-	// operator actually reads.
-	r.reportSkips()
-	if len(r.skips) != 2 {
-		t.Fatalf("recorded %d skips, want 2", len(r.skips))
+	// And the printed results keep them apart too, since that is what an
+	// operator reads.
+	reasons := map[bool]int{}
+	for _, reason := range r.current().skipReasons {
+		reasons[strings.Contains(reason.text, "cannot express")]++
 	}
-	var recorded int
-	for _, s := range r.skips {
-		if s.capability == LargeIntegers && s.inexpressible == reason {
-			recorded++
-		}
-		if s.capability == Stale && s.inexpressible != "" {
-			t.Errorf("a withheld capability was recorded as inexpressible: %+v", s)
-		}
-	}
-	if recorded != 1 {
-		t.Error("the skip record did not carry the SDK property, so the summary cannot print it")
+	if reasons[true] != 1 || reasons[false] != 1 {
+		t.Errorf("the recorded skip reasons do not keep the two apart: %v", r.current().skipReasons)
 	}
 }
 
@@ -1296,3 +1287,9 @@ func (stubControl) PrepareScenario(context.Context) error { return nil }
 func (stubControl) ChangeFlag(context.Context) error      { return nil }
 func (stubControl) Description() string                   { return "stub" }
 func (stubControl) BackendType() BackendType              { return BackendTypeInProcess }
+
+// withID gives a scenario the id skip reasons are kept under.
+func withID(id string, sc *godog.Scenario) *godog.Scenario {
+	sc.Id = id
+	return sc
+}

@@ -302,3 +302,15 @@ func TestACapabilityThatGatesNothingFailsTheRun(t *testing.T) {
 		t.Errorf("the failure does not name the capability:\n%s", output)
 	}
 }
+
+// The printed results list every skip; nothing else may claim that everything
+// applicable ran, least of all over a partial run.
+func TestAPartialRunDoesNotSayEverythingRan(t *testing.T) {
+	output, err := runHelper(t, "TestHelperGreenSuite/conformance/An_integer_flag_resolves_as_an_integer", "-test.v")
+	if err == nil {
+		t.Fatalf("a partial run passed:\n%s", output)
+	}
+	if strings.Contains(output, "every applicable scenario ran") {
+		t.Errorf("a partial run says every applicable scenario ran:\n%s", output)
+	}
+}
