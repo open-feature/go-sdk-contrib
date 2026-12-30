@@ -19,10 +19,8 @@ import (
 // API.
 
 const (
-	// Shared with the other conformance adoptions in this repository so that
-	// the image tag cannot drift between suites whose results are only
-	// comparable if both answered the same backend. Resolved relative to this
-	// package directory, which is where `go test` runs.
+	// Resolved relative to this package directory, which is where `go test`
+	// runs.
 	composeFile = "../../../tests/flagd-testbed/docker-compose.yaml"
 
 	// The container-internal port flagd serves OFREP on, and the only port the

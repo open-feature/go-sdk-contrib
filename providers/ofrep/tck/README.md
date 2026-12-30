@@ -21,10 +21,9 @@ The unmodified `flagd-testbed` image, described by
 [`tests/flagd-testbed/docker-compose.yaml`](../../../tests/flagd-testbed/docker-compose.yaml). flagd
 serves the OFREP API on container port **8016** alongside its own protocols and the launchpad control
 API on **8080**, so the provider is exercised against a real, conformant OFREP backend seeded with the
-canonical flag set, with no new image. That Compose file is one file for every conformance adoption
-in this repository rather than a copy per module, because a cross-provider disagreement is only
-evidence if both providers answered the same backend; this suite asks the harness for 8016 and the
-flagd suites ask for 8013 and 8015.
+canonical flag set, with no new image. Only this suite reads that Compose file, and it asks the
+harness for 8016. The flagd suites take their stack from the `flagd-testbed/v4` Go module, so the two
+run different testbed releases.
 
 ## What it declares
 
