@@ -88,7 +88,7 @@ is needed, depends on whether the provider has a backend.
 | `tck.WithCapabilities(caps...)` | no | `tck.AllCapabilities()` | what this provider supports — see [Declaring capabilities](#declaring-capabilities) |
 | `tck.WithKnownDeviations(devs...)` | no | none | required behaviour this provider does not have — see [Known deviations](#known-deviations) |
 | `tck.WithEventTimeout(d)` | no | 12s | how long to wait for an expected provider event |
-| `tck.WithReadyTimeout(d)` | no | 30s | how long to wait for `READY`; also bounds each direct `Init` and `Shutdown` |
+| `tck.WithReadyTimeout(d)` | no | 30s | how long to wait for `READY`; also bounds the client-state step and each direct `Init` and `Shutdown` |
 | `tck.WithFeatures(fsys)` | no | none | extension feature files — see [Extending it](#extending-it) |
 | `tck.WithSteps(register)` | no | none | extension step definitions |
 | `tck.WithIncludeTags(tags...)` | no | none | run only the extension scenarios carrying one of these tags — see [Selecting extension scenarios](#selecting-extension-scenarios) |
@@ -166,7 +166,7 @@ so a narrowing in a future SDK fails there rather than as an apparent provider d
 `inexpressibleCapabilities` in `capability.go` is therefore empty, and the refusal it drives is kept
 exercised by tests that install an entry and drive every path it feeds.
 
-Four checks guard the pinned assets, because every one of these failure modes is silent.
+Five checks guard the pinned assets, because every one of these failure modes is silent.
 
 **A reserved tag on a real scenario fails the run**, naming the one line to delete
 (`reservedCapabilities` in `capability.go`), so a newly added `@caching` scenario cannot be skipped
@@ -192,6 +192,10 @@ pin move trips `TestTheCanonicalAssetsMatchTheirDigest`, which prints the value 
 And `TestEveryCanonicalFeatureFileIsCollected` spells the collected set out rather than deriving it
 from the `//go:embed` pattern, so a feature file renamed or moved fails here instead of shrinking
 the suite quietly — that is how `reason.feature` arrived, taking the count from 56 scenarios to 65.
+
+**A declarable capability that gates no canonical scenario fails the run.** Either the assets are not
+the ones this package thinks it ships, or a capability has outlived its scenarios, and in both cases
+a provider could declare it and be told nothing.
 
 ### Known deviations
 
@@ -421,9 +425,9 @@ wants it:
 
 - **"no exception should have been thrown" means nothing panicked.** Go has no exceptions, and the
   `error` an evaluation returns is not one — an errored evaluation correctly returns the code default
-  *alongside* a non-nil error. The one returned error that does count is `Init`'s, which is what the
-  other languages' `initialize()` throws to say the provider never reverted to its uninitialised
-  state.
+  *alongside* a non-nil error. The returned errors that do count are the lifecycle calls': `Init`'s,
+  which is what the other languages' `initialize()` throws to say the provider never reverted to its
+  uninitialised state, and `ShutdownWithContext`'s.
 - **The shutdown steps call `openfeature.StateHandler` directly**, on the instance the scenario
   registered, never through the SDK: replacing the provider would test the SDK's bookkeeping, and the
   SDK compares providers with `reflect.DeepEqual` unless they are pointers, so re-registering the

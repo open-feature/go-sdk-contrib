@@ -272,9 +272,10 @@ func WithEventTimeout(timeout time.Duration) Option {
 // WithReadyTimeout sets how long to wait for a provider to reach READY during
 // initialisation.
 //
-// It also bounds each direct Shutdown and Init the lifecycle scenarios make on
-// the provider, so that one which never returns fails its step rather than
-// hanging the test binary.
+// It also bounds how long "the client should be in <state> state" waits, and
+// each direct Shutdown and Init the lifecycle scenarios make on the provider, so
+// that one which never returns fails its step rather than hanging the test
+// binary.
 //
 // Defaults to 30 seconds.
 func WithReadyTimeout(timeout time.Duration) Option {

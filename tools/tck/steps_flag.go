@@ -371,8 +371,8 @@ func theErrorMessageShouldBeEmpty(ctx context.Context) error {
 // errored evaluation correctly returns the code default alongside a non-nil
 // error. The behaviour the feature files forbid — an unhandled failure
 // escaping the provider and taking the application down — is a panic here.
-// The one returned error that does count is Init's, for the reason given on
-// lifecycleCall.err.
+// The returned errors that do count are those of the lifecycle calls, Init's and
+// ShutdownWithContext's, for the reason given on lifecycleCall.err.
 //
 // The lifecycle calls are checked first: they precede the evaluation in every
 // scenario that has both, and a scenario about shutdown alone has no
