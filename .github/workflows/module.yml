@@ -1,0 +1,92 @@
+# the jobs of one module; ci.yaml calls this once per module, so checks are named "<module> / <job>"
+name: Module
+on:
+  workflow_call:
+    inputs:
+      dir:
+        description: the module's folder
+        type: string
+        required: true
+      go-version:
+        type: string
+        required: true
+      tck:
+        description: whether the module has a tck module
+        type: boolean
+        required: true
+      tck-blocking:
+        type: boolean
+        required: true
+
+env:
+  GO_VERSION: ${{ inputs.go-version }}
+  # limits the make targets to this module
+  MODULE: ${{ inputs.dir }}
+
+jobs:
+  # unit and e2e tests of every Go module in the folder, resolved in the workspace of all modules
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: recursive
+          # tests run pr code; keep the token out of .git/config
+          persist-credentials: false
+      - name: Install Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          # no Go cache: downloading takes 0 to 3 s per job, compiling is what takes the time, and the
+          # repository is already over its 10 GB cache limit
+          cache: false
+      - name: Run workspace init
+        run: make workspace-init
+      - name: Run tests, including e2e
+        run: make e2e
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: false
+      # make lint builds golangci-lint only if this did not restore it
+      - name: golangci-lint cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/go/bin/golangci-lint
+          key: golangci-lint-${{ runner.os }}-go${{ env.GO_VERSION }}-${{ hashFiles('Makefile') }}
+      - name: Run workspace init
+        run: make workspace-init
+      - name: Run linter
+        run: make lint
+
+  # a provider's conformance suite. A failing scenario always shows as a failed check; it fails the
+  # module, and so CI Gate, only with <module>/.tck-blocking
+  tck:
+    if: inputs.tck
+    continue-on-error: ${{ !inputs.tck-blocking }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - name: Install Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: false
+      - name: Run workspace init
+        run: make workspace-init
+      - name: Run the provider's conformance suite
+        run: make tck

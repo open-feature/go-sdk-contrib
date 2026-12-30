@@ -12,74 +12,81 @@ on:
 env:
   GO_VERSION: "1.26.0"
 
+permissions:
+  contents: read
+
+# checks are named "<module> / <job>"; the jobs a module has are in module.yml
 jobs:
-  lint:
+  # picks the modules to run; .github/scripts/ci_modules.py has the rules
+  discover:
+    name: Discover modules
     runs-on: ubuntu-latest
-    env:
-      GOPATH: /home/runner/work/open-feature/go-sdk-contrib
-      GOBIN: /home/runner/work/open-feature/go-sdk-contrib/bin
+    outputs:
+      modules: ${{ steps.modules.outputs.modules }}
+      # env is not available where module.yml is called
+      go-version: ${{ steps.modules.outputs.go-version }}
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the merge base with the base branch
+          persist-credentials: false
+      - name: Test the discovery script
+        run: python3 -B -m unittest discover --start-directory .github/scripts
+      - name: Discover modules
+        id: modules
+        shell: bash # pipefail: a failing script must fail the step
+        run: |
+          python3 -B .github/scripts/ci_modules.py | tee --append "$GITHUB_OUTPUT"
+          echo "go-version=$GO_VERSION" >> "$GITHUB_OUTPUT"
+
+  module:
+    name: ${{ matrix.module.name }}
+    needs: discover
+    if: needs.discover.outputs.modules != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        module: ${{ fromJSON(needs.discover.outputs.modules) }}
+    uses: ./.github/workflows/module.yml
+    with:
+      dir: ${{ matrix.module.dir }}
+      go-version: ${{ needs.discover.outputs.go-version }}
+      tck: ${{ matrix.module.tck }}
+      tck-blocking: ${{ matrix.module.tck-blocking }}
+
+  # informs only; CI Gate does not wait for it
+  vulncheck:
+    needs: discover
+    if: needs.discover.outputs.modules != '[]'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Install Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: ${{ env.GO_VERSION }}
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Setup Environment
-        run: |
-          echo "GOPATH=$(go env GOPATH)" >> $GITHUB_ENV
-          echo "$(go env GOPATH)/bin" >> $GITHUB_PATH
-          echo "GOTOOLCHAIN=go${GO_VERSION}" >> $GITHUB_ENV
-      - name: Module cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        env:
-          cache-name: go-mod-cache
-        with:
-          path: ~/go/pkg/mod
-          key: ${{ runner.os }}-${{ env.cache-name }}-${{ hashFiles('**/go.sum') }}
+          cache: false
       - name: Run workspace init
         run: make workspace-init
       - name: Run Vulncheck
         continue-on-error: true
-        run: make vulncheck
-      - name: Run linter
-        run: make lint
-
-  test:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Install Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version: ${{ env.GO_VERSION }}
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          submodules: recursive
-      - name: Setup Environment
-        run: |
-          echo "GOPATH=$(go env GOPATH)" >> $GITHUB_ENV
-          echo "$(go env GOPATH)/bin" >> $GITHUB_PATH
-          echo "GOTOOLCHAIN=go${GO_VERSION}" >> $GITHUB_ENV
-      - name: Module cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         env:
-          cache-name: go-mod-cache
-        with:
-          path: ~/go/pkg/mod
-          key: ${{ runner.os }}-${{ env.cache-name }}-${{ hashFiles('**/go.sum') }}
-      - name: Run workspace init
-        run: make workspace-init
-      - name: Run tests, including e2e
-        run: make e2e
+          GOTOOLCHAIN: go${{ env.GO_VERSION }}
+        run: make vulncheck
 
   ci-gate:
     name: CI Gate
     if: always()
-    needs: [lint, test]
+    needs: [discover, module]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: open-feature/.github/actions/ci-gate@ce08d12fe76df42671d9fe1c4ef973c6f9ca71ec # main
         with:
           needs-json: ${{ toJSON(needs) }}
+          # skipped when nothing is to run; discover must always succeed
+          allowed-skips: module
