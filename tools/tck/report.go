@@ -215,13 +215,21 @@ const (
 // A failure to write is reported as a test failure rather than logged and
 // ignored. CI that asked for a report and silently did not get one is how a
 // publishing pipeline ends up serving a stale result forever.
-func (r *runner) writeReport(conformance *phase) {
+func (r *runner) writeReport(conformance, own *phase) {
 	dir := strings.TrimSpace(os.Getenv(ReportDirEnv))
 	if dir == "" {
 		return
 	}
 
 	results := conformance.messages.bytes()
+	if len(results) != 0 && own != nil {
+		merged, err := mergeStreams(results, own.messages.bytes())
+		if err != nil {
+			r.t.Errorf("tck [%s]: could not join the results of the two runs: %v", r.cfg.Name, err)
+			return
+		}
+		results = merged
+	}
 	if len(results) == 0 {
 		r.t.Errorf("tck [%s]: the Cucumber Messages formatter produced nothing, so there "+
 			"are no results to report; an envelope pointing at an empty payload would be worse "+

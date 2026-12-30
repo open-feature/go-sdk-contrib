@@ -30,6 +30,8 @@ const (
 
 // scenarioResult is what became of one scenario that ran.
 type scenarioResult struct {
+	// id is the pickle's, which is only unique within one run.
+	id        string
 	uri, name string
 	outcome   scenarioOutcome
 
@@ -101,7 +103,7 @@ func (r *runner) recordResult(trace *stepTrace) godog.AfterScenarioHook {
 		trace.reported = trace.reported || (err != nil && !errors.Is(err, godog.ErrSkip))
 		trace.failed = trace.failed || moreThanASkip(err) || reportedOnT(ctx)
 
-		result := scenarioResult{uri: sc.Uri, name: sc.Name}
+		result := scenarioResult{id: sc.Id, uri: sc.Uri, name: sc.Name}
 		switch {
 		case trace.failed:
 			result.outcome = outcomeFailed

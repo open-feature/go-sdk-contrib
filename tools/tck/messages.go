@@ -123,6 +123,11 @@ type messagesSink struct {
 	// skipReason returns the reason a scenario was skipped, or "" if it was
 	// not, keyed by pickle id.
 	skipReason func(pickleID string) string
+	// outcome is what the suite counts a scenario as where that is not a pass,
+	// with the reason, or "" otherwise. godog's events show a failure as a skip
+	// or a pass when a hook answers it with godog.ErrSkip or reports it where
+	// godog no longer looks, and the stream has to agree with the result.
+	outcome func(pickleID string) (messages.TestStepResultStatus, string)
 }
 
 var (
@@ -453,6 +458,10 @@ func (f *messagesFormatter) Summary() {
 			continue
 		}
 
+		if f.sink.outcome != nil {
+			tc.agree(f.sink.outcome(pickleID))
+		}
+
 		testSteps := make([]*messages.TestStep, 0, len(tc.steps))
 		for _, ts := range tc.steps {
 			testSteps = append(testSteps, &messages.TestStep{
@@ -493,7 +502,9 @@ func (f *messagesFormatter) Summary() {
 					Timestamp: timestamp(ts.finishedAt),
 				}},
 			)
+			// Pending fails a strict run like the other three.
 			if ts.status == messages.TestStepResultStatus_FAILED ||
+				ts.status == messages.TestStepResultStatus_PENDING ||
 				ts.status == messages.TestStepResultStatus_AMBIGUOUS ||
 				ts.status == messages.TestStepResultStatus_UNDEFINED {
 				success = false
@@ -531,6 +542,108 @@ func (f *messagesFormatter) Summary() {
 			// its own error is the one thing here with nowhere to go.
 			_, _ = fmt.Fprintf(f.sink.out, "\n")
 			return
+		}
+	}
+}
+
+// agree brings a scenario's steps to what the suite counted: the last step is
+// marked where the events leave a milder outcome, and a skip that came with no
+// reason, as one a step or hook of the adopter's makes, gets the suite's.
+func (tc *messagesTestCase) agree(status messages.TestStepResultStatus, message string) {
+	if status == "" || len(tc.steps) == 0 {
+		return
+	}
+	worst := messages.TestStepResultStatus_UNKNOWN
+	for _, ts := range tc.steps {
+		if statusSeverity[ts.status] > statusSeverity[worst] {
+			worst = ts.status
+		}
+	}
+	// Anything above SKIPPED is a failure already.
+	if statusSeverity[worst] < statusSeverity[status] &&
+		statusSeverity[worst] <= statusSeverity[messages.TestStepResultStatus_SKIPPED] {
+		last := tc.steps[len(tc.steps)-1]
+		last.status, last.message = status, message
+	}
+	if status != messages.TestStepResultStatus_SKIPPED {
+		return
+	}
+	for _, ts := range tc.steps {
+		if ts.status == messages.TestStepResultStatus_SKIPPED && ts.message == "" {
+			ts.message = message
+		}
+	}
+}
+
+// streamIDKeys are the fields of a Messages envelope that hold an id or refer to
+// one.
+var streamIDKeys = map[string]bool{
+	"id": true, "pickleId": true, "testCaseId": true, "testCaseStartedId": true,
+	"testStepId": true, "pickleStepId": true, "astNodeId": true, "astNodeIds": true,
+	"hookId": true, "stepDefinitionIds": true,
+}
+
+// mergeStreams joins the streams of the two runs into the stream of one. godog
+// numbers each run's parse from zero again, so the second one's ids get a prefix.
+func mergeStreams(first, second []byte) ([]byte, error) {
+	var merged bytes.Buffer
+	encoder := json.NewEncoder(&merged)
+	end := &messages.TestRunFinished{Success: true}
+
+	for i, stream := range [][]byte{first, second} {
+		decoder := json.NewDecoder(bytes.NewReader(stream))
+		decoder.UseNumber()
+		for decoder.More() {
+			var envelope map[string]any
+			if err := decoder.Decode(&envelope); err != nil {
+				return nil, fmt.Errorf("reading a results stream: %w", err)
+			}
+			if finished, ok := envelope["testRunFinished"].(map[string]any); ok {
+				end.Success = end.Success && finished["success"] == true
+				continue
+			}
+			if i == 1 {
+				if envelope["meta"] != nil || envelope["testRunStarted"] != nil {
+					continue
+				}
+				prefixIDs(envelope, "own-")
+			}
+			if err := encoder.Encode(envelope); err != nil {
+				return nil, err
+			}
+		}
+	}
+
+	end.Timestamp = timestamp(time.Now())
+	if err := encoder.Encode(&messages.Envelope{TestRunFinished: end}); err != nil {
+		return nil, err
+	}
+	return merged.Bytes(), nil
+}
+
+// prefixIDs prefixes every id under a decoded envelope.
+func prefixIDs(value any, prefix string) {
+	switch value := value.(type) {
+	case []any:
+		for _, element := range value {
+			prefixIDs(element, prefix)
+		}
+	case map[string]any:
+		for key, field := range value {
+			if !streamIDKeys[key] {
+				prefixIDs(field, prefix)
+				continue
+			}
+			switch id := field.(type) {
+			case string:
+				value[key] = prefix + id
+			case []any:
+				for i, element := range id {
+					if element, ok := element.(string); ok {
+						id[i] = prefix + element
+					}
+				}
+			}
 		}
 	}
 }

@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/cucumber/godog"
+	messages "github.com/cucumber/messages/go/v34"
 	"github.com/open-feature/go-sdk/openfeature"
 )
 
@@ -112,7 +113,7 @@ func Run(t *testing.T, opts ...Option) {
 	// requested. It costs one buffer, and the alternative is a code path that
 	// only ever runs in CI.
 	registerMessagesFormatter()
-	if !installMessagesSink(cfg.Name, &messagesSink{out: runStream{r}, skipReason: r.skipReason}) {
+	if !installMessagesSink(cfg.Name, &messagesSink{out: runStream{r}, skipReason: r.skipReason, outcome: r.streamOutcome}) {
 		none("two suites named %q are running at once; suite names must be unique within a test "+
 			"binary, since they also scope the OpenFeature domain and the report filenames", cfg.Name)
 	}
@@ -135,7 +136,7 @@ func Run(t *testing.T, opts ...Option) {
 	}
 
 	r.printOwnTests(os.Stdout, own)
-	r.writeReport(conformance)
+	r.writeReport(conformance, own)
 }
 
 // phase is one of the two runs a suite makes, and the result it gives.
@@ -300,6 +301,28 @@ func (r *runner) current() *phase {
 		r.phase = &phase{}
 	}
 	return r.phase
+}
+
+// streamOutcome is what a scenario of the run in progress counts as where that
+// is not a pass, for the Messages stream to agree with.
+func (r *runner) streamOutcome(scenarioID string) (messages.TestStepResultStatus, string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	for _, result := range r.current().results {
+		if result.id != scenarioID {
+			continue
+		}
+		switch result.outcome {
+		case outcomeFailed:
+			return messages.TestStepResultStatus_FAILED, "the suite counts this scenario as failed: " +
+				"a step or hook answered the failure with godog.ErrSkip, or reported it on godog.T " +
+				"where godog no longer looks"
+		case outcomeSkipped:
+			return messages.TestStepResultStatus_SKIPPED, result.skip.text
+		}
+	}
+	return "", ""
 }
 
 // initializeScenario binds the steps and hooks of one scenario. extension
