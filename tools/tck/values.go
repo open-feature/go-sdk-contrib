@@ -3,6 +3,8 @@ package tck
 import (
 	"encoding/json"
 	"fmt"
+	"math"
+	"math/big"
 	"reflect"
 	"strconv"
 	"strings"
@@ -160,9 +162,10 @@ func parseStringList(raw string) []string {
 // where it belongs — by requesting a flag as a specific type and checking the
 // error code — not by accident of how a number was boxed.
 func valuesEqual(expected, actual any) bool {
-	if ef, ok := asFloat(expected); ok {
-		af, ok := asFloat(actual)
-		return ok && ef == af
+	if en, ok := asNumber(expected); ok {
+		an, ok := asNumber(actual)
+		// A nil number is NaN, which equals nothing.
+		return ok && en != nil && an != nil && en.Cmp(an) == 0
 	}
 	if em, ok := expected.(map[string]any); ok {
 		am, ok := actual.(map[string]any)
@@ -180,36 +183,22 @@ func valuesEqual(expected, actual any) bool {
 	return reflect.DeepEqual(expected, actual)
 }
 
-// asFloat reports a numeric value as a float64, and whether it was numeric at
-// all. Booleans are deliberately not numeric.
-func asFloat(v any) (float64, bool) {
-	switch n := v.(type) {
-	case int:
-		return float64(n), true
-	case int8:
-		return float64(n), true
-	case int16:
-		return float64(n), true
-	case int32:
-		return float64(n), true
-	case int64:
-		return float64(n), true
-	case uint:
-		return float64(n), true
-	case uint8:
-		return float64(n), true
-	case uint16:
-		return float64(n), true
-	case uint32:
-		return float64(n), true
-	case uint64:
-		return float64(n), true
-	case float32:
-		return float64(n), true
-	case float64:
-		return n, true
+// asNumber reports a numeric value exactly, and whether it was numeric at all.
+// The number is nil for NaN. Booleans are deliberately not numeric.
+func asNumber(v any) (*big.Float, bool) {
+	value := reflect.ValueOf(v)
+	switch value.Kind() {
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+		return new(big.Float).SetInt64(value.Int()), true
+	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
+		return new(big.Float).SetUint64(value.Uint()), true
+	case reflect.Float32, reflect.Float64:
+		if math.IsNaN(value.Float()) {
+			return nil, true
+		}
+		return big.NewFloat(value.Float()), true
 	default:
-		return 0, false
+		return nil, false
 	}
 }
 

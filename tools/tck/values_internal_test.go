@@ -1,6 +1,7 @@
 package tck
 
 import (
+	"math"
 	"reflect"
 	"strings"
 	"testing"
@@ -69,6 +70,33 @@ func TestAnUnknownContextValueTypeNamesEveryTypeItCouldHaveBeen(t *testing.T) {
 	for _, want := range []string{"Duration", "Boolean", "String", "Integer", "Float", "Object", "Long", "StringList"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("the error does not mention %q: %v", want, err)
+		}
+	}
+}
+
+// Numbers are compared by value, and exactly: through float64, 2^53 would equal
+// 2^53 + 1.
+func TestNumbersAreComparedExactly(t *testing.T) {
+	const beyond = int64(1)<<53 + 1
+
+	for _, tc := range []struct {
+		expected, actual any
+		want             bool
+	}{
+		{beyond, float64(1 << 53), false},
+		{beyond, int64(1 << 53), false},
+		{beyond, beyond, true},
+		{int64(math.MaxInt64), int64(math.MaxInt64 - 1), false},
+		{int64(math.MaxInt64), uint64(math.MaxInt64), true},
+		{int64(1 << 53), float64(1 << 53), true},
+		{int64(100), float64(100), true},
+		{int64(0), 0.5, false},
+		{0.5, 0.5, true},
+		{math.NaN(), math.NaN(), false},
+	} {
+		if got := valuesEqual(tc.expected, tc.actual); got != tc.want {
+			t.Errorf("valuesEqual(%v (%T), %v (%T)) = %v, want %v",
+				tc.expected, tc.expected, tc.actual, tc.actual, got, tc.want)
 		}
 	}
 }
