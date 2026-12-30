@@ -52,10 +52,6 @@ func TestFlagdRPCConformance(t *testing.T) {
 
 		// Withheld here, each measured rather than inferred:
 		//
-		//   tck.Stale -- this resolver sends PROVIDER_ERROR on connection loss
-		//     and never emits PROVIDER_STALE, so the @stale scenario times out
-		//     waiting for one. The in-process resolver does emit it, which is
-		//     the one behavioural difference between the two resolvers.
 		//   tck.Reinitialization -- Shutdown clears the provider's initialised
 		//     flag so a second Init proceeds, but the event stream never
 		//     signals ready again and Init returns "provider initialization
@@ -65,6 +61,7 @@ func TestFlagdRPCConformance(t *testing.T) {
 		capabilities: []tck.Capability{
 			tck.Events,
 			tck.Lifecycle,
+			tck.Stale,
 			tck.ConfigurationChange,
 			tck.Object,
 			tck.NumericCoercion,
@@ -94,10 +91,6 @@ func TestFlagdInProcessConformance(t *testing.T) {
 		resolver:     flagd.WithInProcessResolver(),
 		extensionTag: "@in-process",
 
-		// As RPC, except that tck.Stale IS declared: this resolver emits
-		// PROVIDER_STALE on connection loss and only escalates to
-		// PROVIDER_ERROR once the retry grace period expires.
-		//
 		// tck.Reinitialization is withheld for the reason the RPC suite gives.
 		capabilities: []tck.Capability{
 			tck.Events,

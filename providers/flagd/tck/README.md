@@ -31,7 +31,6 @@ beside each declaration.
 
 | Capability | RPC | in-process | Why |
 | --- | --- | --- | --- |
-| `@stale` | **no** | yes | RPC goes straight to `PROVIDER_ERROR` on connection loss and never emits `PROVIDER_STALE`; in-process emits it and escalates after the retry grace period. Requirement 5.1.1 permits both, so no deviation — but an application switching resolver silently stops receiving stale events. |
 | `@reinitialization` | no | no | `Init` after `Shutdown` never completes. Requirement 2.5.2 makes reuse permitted, not required, so this skips rather than fails. |
 | `@numeric-coercion` | yes | yes | Both widen an integer asked for as a float, and answer `TYPE_MISMATCH` to `float-flag` (0.5) asked for as an integer. |
 | `@disabled-flags` | yes | yes | Expected to split by architecture and does not: flagd answers reason `DISABLED` with an empty variant and a zero value, RPC recognises that pair and keeps the caller's default (`isDefaultOrDisabledFallback`), in-process reads the state out of the synced ruleset. |
