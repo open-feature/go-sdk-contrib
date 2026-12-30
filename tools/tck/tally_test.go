@@ -229,3 +229,23 @@ func TestAHookThatSkipsACanonicalScenarioFailsTheRun(t *testing.T) {
 		t.Errorf("want %q in:\n%s", want, output)
 	}
 }
+
+func TestHelperDeadCapabilitySuite(t *testing.T) {
+	onlyAsHelper(t)
+	// A capability in the vocabulary that no scenario carries. This process
+	// runs nothing else, so the vocabulary is not restored.
+	allCapabilities = append(allCapabilities, Capability("@ghost"))
+	inMemorySuite(t)
+}
+
+// Appendix F: a declarable capability that gates no scenario fails the run.
+// A provider could declare it and be told nothing.
+func TestACapabilityThatGatesNothingFailsTheRun(t *testing.T) {
+	output, err := runHelper(t, "TestHelperDeadCapabilitySuite")
+	if err == nil {
+		t.Fatalf("a suite with a capability no scenario carries passed:\n%s", output)
+	}
+	if !strings.Contains(output, "@ghost gates no canonical scenario") {
+		t.Errorf("the failure does not name the capability:\n%s", output)
+	}
+}

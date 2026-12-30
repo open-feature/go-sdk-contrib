@@ -57,6 +57,10 @@ func Run(t *testing.T, opts ...Option) {
 		t.Fatalf("tck: %v", err)
 	}
 
+	if err := checkEveryCapabilityGates(); err != nil {
+		t.Fatalf("tck: %v", err)
+	}
+
 	cfg := newConfig(opts)
 
 	if err := cfg.validate(); err != nil {

@@ -1,6 +1,7 @@
 package tck
 
 import (
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -39,9 +40,8 @@ func (s canonicalScenario) String() string {
 	return fmt.Sprintf("%s: %s", s.uri, s.name)
 }
 
-// canonicalExpectation counts the results each canonical scenario must produce
-// in a complete run.
-func canonicalExpectation() (map[canonicalScenario]int, error) {
+// canonicalPickles is every scenario of the canonical set.
+func canonicalPickles() ([]*godog.Scenario, error) {
 	features, err := godog.TestSuite{
 		// No tag filter, which is what makes this the whole canonical set
 		// rather than whatever the run happened to select.
@@ -51,18 +51,60 @@ func canonicalExpectation() (map[canonicalScenario]int, error) {
 		return nil, err
 	}
 
-	expected := map[canonicalScenario]int{}
+	var pickles []*godog.Scenario
 	for _, feature := range features {
-		for _, pickle := range feature.Pickles {
-			expected[canonicalScenario{uri: pickle.Uri, name: pickle.Name}]++
-		}
+		pickles = append(pickles, feature.Pickles...)
 	}
 
-	if len(expected) == 0 {
+	if len(pickles) == 0 {
 		return nil, fmt.Errorf("the embedded canonical assets under %s compile to no scenario at all",
 			featuresPath)
 	}
+	return pickles, nil
+}
+
+// canonicalExpectation counts the results each canonical scenario must produce
+// in a complete run.
+func canonicalExpectation() (map[canonicalScenario]int, error) {
+	pickles, err := canonicalPickles()
+	if err != nil {
+		return nil, err
+	}
+
+	expected := map[canonicalScenario]int{}
+	for _, pickle := range pickles {
+		expected[canonicalScenario{uri: pickle.Uri, name: pickle.Name}]++
+	}
 	return expected, nil
+}
+
+// checkEveryCapabilityGates returns an error for a declarable capability that
+// gates no canonical scenario, which Appendix F requires to fail the run. Either
+// the assets are not the ones this package thinks it ships, or a capability has
+// outlived its scenarios, and in both cases a provider can declare it and be
+// told nothing.
+func checkEveryCapabilityGates() error {
+	pickles, err := canonicalPickles()
+	if err != nil {
+		return err
+	}
+
+	gates := map[Capability]bool{}
+	for _, pickle := range pickles {
+		for _, tag := range pickle.Tags {
+			if capability, known := CapabilityForTag(tag.Name); known {
+				gates[capability] = true
+			}
+		}
+	}
+
+	var dead []error
+	for _, capability := range AllCapabilities() {
+		if !gates[capability] {
+			dead = append(dead, fmt.Errorf("capability %s gates no canonical scenario", capability.Tag()))
+		}
+	}
+	return errors.Join(dead...)
 }
 
 // checkCanonicalCoverage fails the suite unless every canonical scenario ran or
