@@ -171,3 +171,68 @@ func TestACapabilityGoCannotExpressIsListedAsSuch(t *testing.T) {
 		t.Errorf("an inexpressible capability is listed as not claimed:\n%s", lines.String())
 	}
 }
+
+// The same deviations on a provider that passes the basics and on one whose
+// string flags are wrong. "Resolve values" has a row per type.
+func stringDeviations() Option {
+	return WithKnownDeviations(
+		KnownDeviation{Scenario: "Resolve values", Summary: "string values are wrong"},
+		KnownDeviation{Scenario: "An integer flag resolves as an integer", Summary: "integers are wrong"},
+	)
+}
+
+func TestHelperStaleDeviationSuite(t *testing.T) {
+	onlyAsHelper(t)
+	inMemorySuite(t, stringDeviations())
+}
+
+func TestHelperDeviationForAFailingScenarioSuite(t *testing.T) {
+	onlyAsHelper(t)
+	Run(t,
+		WithName("helper"),
+		WithControl(plainMemoryControl{}),
+		WithProvider(func(context.Context) (openfeature.FeatureProvider, error) {
+			flags, err := CanonicalFlagSet()
+			if err != nil {
+				return nil, err
+			}
+			return &wrongStringProvider{InMemoryProvider: *memprovider.NewInMemoryProvider(flags)}, nil
+		}),
+		stringDeviations(),
+	)
+}
+
+// A deviation whose basic scenario passes is out of date: it is warned about
+// and left out, and changes nothing else.
+func TestADeviationWhoseScenarioPassesIsWarnedAbout(t *testing.T) {
+	output, err := runHelper(t, "TestHelperStaleDeviationSuite")
+	if err != nil {
+		t.Fatalf("an out-of-date deviation failed the run: %v\n%s", err, output)
+	}
+	for _, name := range []string{"Resolve values", "An integer flag resolves as an integer"} {
+		want := `tck [helper]: WARNING: the basic scenario "` + name + `" passed, so remove the known deviation that names it`
+		if !strings.Contains(output, want) {
+			t.Errorf("want %q in:\n%s", want, output)
+		}
+		if strings.Contains(output, `known deviation: "`+name+`"`) {
+			t.Errorf("the out-of-date entry for %q is still listed:\n%s", name, output)
+		}
+	}
+}
+
+func TestADeviationWhoseScenarioFailsStaysAndChangesNothing(t *testing.T) {
+	output, err := runHelper(t, "TestHelperDeviationForAFailingScenarioSuite")
+	if err == nil || verdict(t, output, "conformance") != "failed" {
+		t.Fatalf("a known deviation turned a failing basic scenario into a pass: %v\n%s", err, output)
+	}
+	// One row of "Resolve values" fails, the others pass: the entry stays.
+	if !strings.Contains(output, `tck [helper]: known deviation: "Resolve values": string values are wrong`) {
+		t.Errorf("the entry for the failing scenario is not listed:\n%s", output)
+	}
+	if strings.Contains(output, `WARNING: the basic scenario "Resolve values"`) {
+		t.Errorf("warned about a scenario that failed:\n%s", output)
+	}
+	if !strings.Contains(output, `WARNING: the basic scenario "An integer flag resolves as an integer"`) {
+		t.Errorf("no warning for the scenario that passed:\n%s", output)
+	}
+}

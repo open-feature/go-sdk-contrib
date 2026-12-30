@@ -250,6 +250,9 @@ for, and why a failed scenario is not yet one, are [Appendix F's "Known deviatio
 — read it before writing one. The short version, because it is where adopters go wrong: an entry
 asserts the provider fails to do something it is *required* to do, so find the requirement first.
 
+A deviation whose basic scenario passes, every row of it, is out of date: the output warns and names
+the entry to remove, leaves it out, and the run's result stays what it was.
+
 A deviation with no summary is rejected, so is one naming a reserved capability, one the SDK cannot
 express, or a scenario that is not a basic one. The list is empty by default, which is silence rather
 than a claim.

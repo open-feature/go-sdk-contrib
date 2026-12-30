@@ -168,7 +168,7 @@ func (r *runner) printResults(out io.Writer, conformance, own *phase) {
 	defer r.mu.Unlock()
 
 	var report strings.Builder
-	r.writeContext(&report)
+	r.writeContext(&report, conformance.results)
 	r.writeResult(&report, conformance)
 	if own == nil {
 		fmt.Fprintf(&report, "tck [%s]: own tests: none\n", r.cfg.Name)

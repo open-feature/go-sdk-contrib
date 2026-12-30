@@ -11,7 +11,9 @@ import (
 //
 // It explains a capability the provider does not claim, telling a defect from a
 // design choice, or a basic scenario that fails. It is shown next to the result
-// and never changes it: a run with a failing basic scenario still fails. A
+// and never changes it: a run with a failing basic scenario still fails. One
+// whose basic scenario passes is out of date: the output warns about it and
+// leaves it out. A
 // claimed capability cannot carry one, since its failure is the run's verdict.
 //
 // Check the requirement before writing one — a failed scenario is not yet a
