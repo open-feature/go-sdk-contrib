@@ -120,7 +120,10 @@ A run gives two results, and `tck.Run` fails the test when either one fails:
 | conformance | `TestX/conformance` | a basic scenario, or one whose capabilities are all claimed, failed or did not run |
 | own tests | `TestX/own_tests` | an extension scenario failed or did not run, an extension step is undefined, or an extension file does not load |
 
-Both are printed with their tally, passed or not. Only the capability gate may skip a canonical
+Both are printed with their tally, passed or not, after the claims: the capabilities claimed, not
+claimed and not expressible in Go, the type of backend control and any known deviations. A capability
+left unclaimed whose scenarios alone test a `MUST` is marked: `@lifecycle` (requirements 2.8.2 and
+2.8.3), `@unavailable` (2.8.3) and `@object` (2.2.2.1). The run does not fail for it. Only the capability gate may skip a canonical
 scenario, so a `-run` selection that leaves some out fails, and a failure stays a failure: a hook that
 turns one into `godog.ErrSkip` still fails the run. A claim is the only way past a capability
 scenario, and there is no switch that lets a partial or failing run pass. [Appendix F's "When a run

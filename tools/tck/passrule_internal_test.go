@@ -125,3 +125,49 @@ func TestAnAdoptersStepCannotChangeACanonicalOne(t *testing.T) {
 		t.Errorf("an adopter's step reached the canonical scenarios: %v\n%s", err, output)
 	}
 }
+
+func TestHelperClaimsSuite(t *testing.T) {
+	onlyAsHelper(t)
+	inMemorySuite(t,
+		WithCapabilities(Variants),
+		WithKnownDeviations(TrackedDeviation(Lifecycle, "https://example.invalid/7", "Init never fails")),
+	)
+}
+
+// The result is always shown with its claims and the type of backend control,
+// on a green run too.
+func TestTheResultListsTheClaimsAndTheControl(t *testing.T) {
+	output, err := runHelper(t, "TestHelperClaimsSuite")
+	if err != nil {
+		t.Fatalf("the helper suite failed: %v\n%s", err, output)
+	}
+	for _, want := range []string{
+		"tck [helper]: claimed: @variants\n",
+		"tck [helper]: not claimed: @events, @lifecycle (a MUST behind it: requirements 2.8.2 and 2.8.3), ",
+		"@object (a MUST behind it: requirement 2.2.2.1)",
+		"@unavailable (a MUST behind it: requirement 2.8.3)",
+		"tck [helper]: not expressible in Go: none\n",
+		"tck [helper]: backend control: in-process, the Go SDK's memprovider.InMemoryProvider",
+		"tck [helper]: known deviation: @lifecycle: Init never fails (https://example.invalid/7)\n",
+	} {
+		if !strings.Contains(output, want) {
+			t.Errorf("want %q in:\n%s", want, output)
+		}
+	}
+	if strings.Contains(output, "@caching") {
+		t.Errorf("a reserved capability is listed, although no provider can claim it:\n%s", output)
+	}
+}
+
+func TestACapabilityGoCannotExpressIsListedAsSuch(t *testing.T) {
+	withInexpressible(t, LargeIntegers, "the accessor is too narrow")
+
+	var lines strings.Builder
+	writeClaims(&lines, "x", capabilitySet{})
+	if want := "tck [x]: not expressible in Go: @large-integers\n"; !strings.Contains(lines.String(), want) {
+		t.Errorf("want %q in:\n%s", want, lines.String())
+	}
+	if strings.Contains(lines.String(), "not claimed: @large-integers") || strings.Contains(lines.String(), ", @large-integers") {
+		t.Errorf("an inexpressible capability is listed as not claimed:\n%s", lines.String())
+	}
+}

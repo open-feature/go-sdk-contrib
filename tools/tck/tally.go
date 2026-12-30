@@ -157,8 +157,8 @@ func (r *runner) noteSkip(scenarioID string, reason skipReason) {
 	current.skipReasons[scenarioID] = reason
 }
 
-// printResults writes the two results, each with its tally and the reason for
-// each scenario it skipped.
+// printResults writes the claims and the backend control, then the two results,
+// each with its tally and the reason for each scenario it skipped.
 //
 // To standard output rather than to the test log, which a passing test shows
 // only under -v. go test run over a list of packages still hides all output of
@@ -168,6 +168,7 @@ func (r *runner) printResults(out io.Writer, conformance, own *phase) {
 	defer r.mu.Unlock()
 
 	var report strings.Builder
+	r.writeContext(&report)
 	r.writeResult(&report, conformance)
 	if own == nil {
 		fmt.Fprintf(&report, "tck [%s]: own tests: none\n", r.cfg.Name)
