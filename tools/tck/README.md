@@ -508,77 +508,77 @@ module would import the first and buy nothing but a second coordinate to publish
 
 Set `TCK_REPORT_DIR` and each suite writes two files: an envelope at `<dir>/<name>.json` conforming
 to the [report schema][report-schema], and the results it references at `<dir>/<name>.ndjson`, a
-[Cucumber Messages][cucumber-messages] stream.
+[Cucumber Messages][cucumber-messages] stream. A relative directory is relative to the package's. For one directory over
+all the modules `make tck` runs, pass an absolute one: `TCK_REPORT_DIR=$PWD/reports make tck`.
 
 ```console
-$ TCK_REPORT_DIR=./reports go test ./...          # this module's self-tests
-$ TCK_REPORT_DIR=./reports make tck               # the containerised adoptions
+$ cd tools/tck
+$ TCK_REPORT_DIR=./reports go test -run TestInMemoryProvider .
 $ jq . reports/in-memory.json
 {
   "schemaVersion": "1",
   "provider": { "name": "InMemoryProvider", "language": "go", "configuration": "in-memory" },
-  "sdk": { "name": "github.com/open-feature/go-sdk", "version": "v1.18.0" },
+  "sdk": { "name": "github.com/open-feature/go-sdk", "version": "v1.20.0" },
   "tck": {
     "implementation": "go-sdk-contrib/tools/tck",
-    "version": "v0.1.0",
-    "specRevision": "v0.0.0-20260916063014-bda599f1db44"
+    "version": "0.1.0",
+    "specRevision": "10b1a610ed0afe6bf0e38b441d7362f5a76cb47d",
+    "specRelease": "specification/assets/provider-tck/v0.1.0"
   },
   "backend": {
     "description": "the Go SDK's memprovider.InMemoryProvider, rebuilt per scenario",
     "backendType": "in-process"
   },
-  "declaration": { "declared": ["@events", "@fully-typed-values", "@large-integers", "@object", "@standard-reasons", "@string-typing", "@variants"] },
+  "declaration": {
+    "declared": ["@disabled-flags", "@fully-typed-values", "@large-integers", "@object", "@standard-reasons", "@string-typing", "@variants"]
+  },
+  "verdict": { "conformance": "passed" },
   "results": {
     "format": "cucumber-messages",
     "formatVersion": "34.2.1",
     "location": "in-memory.ndjson",
-    "digest": "sha256:d2d9794229a3b644d7bcc2e29e0fc96b6cc66b1fb23564cf61896ae1b7738e1a"
+    "digest": "sha256:3762a1175f7d5ebeb543d0e7695d9ce7f6d7abe4111e2c2219b9433d6f063fed"
   }
 }
 ```
 
-The envelope says what was tested and what the provider claims; it does not contain the results,
-because a Messages stream carries the feature sources and a consumer deciding whether it cares about
-a report should not have to fetch a whole run to find out. `results.digest` covers the payload byte
-for byte.
+The envelope says what was tested, what the provider claims and whether the run passed; it does not
+contain the results, because a Messages stream carries the feature sources and a consumer deciding
+whether it cares about a report should not have to fetch a whole run to find out. `results.digest`
+covers the payload byte for byte.
+
+`verdict` holds the [two results](#when-a-run-passes) as the test command reached them: `conformance`,
+and `ownTests` when the suite configures extension feature files, even if none of them loads; steps
+alone test nothing, so then it is left out. They are stated because the results cannot always show
+them: an extension file that does not load leaves no scenario behind.
+`knownDeviations` carries each current entry with the `capability` or the `scenario` it names; an
+outdated one is left out.
 
 `TCK_REPORT_DIR` is an environment variable rather than an option so that emitting a report is a
 property of the run and not of the code: CI sets it, a developer does not, and no adopter edits a
 line to publish one. Unset means no report, which is not an error. It selects an **output** and is
-not a run gate — which suites run is the `make tck` / `make e2e` split above, unaffected by it.
-Several suites in one test binary each write their own pair of files.
+not a run gate. Several suites in one test binary each write their own pair of files.
 
 Two adjacent fields mean different things. `provider.configuration` is the provider's own mode —
 which of several materially different configurations was tested — and comes from `tck.WithName`.
 `backend.backendType` is how the suite drove the backend, and comes from the control's own
-`BackendType()`, `custom` when it has none; it is never inferred, and neither the block nor
-the field is ever omitted. The backend's named flag configuration, `tck.WithBackendConfiguration`,
-does not appear in a report at all.
+`BackendType()`, `custom` when it has none. The backend's named flag configuration,
+`tck.WithBackendConfiguration`, does not appear in a report at all.
 
-It selects an **output** and is not a run gate. Which suites run is the `make tck` / `make e2e`
-split above, and setting or unsetting this variable changes nothing about it: `make tck` with no
-`TCK_REPORT_DIR` runs the same scenarios and simply writes no report. That is worth saying because
-the suites once did have an environment variable deciding whether they ran, and it is gone — the
-target replaced it.
+### When no report is written
 
-### The canonical set has to have run
+A failed scenario is in the report. A partial run is not: if a scenario that should have run did not,
+say under a `go test -run` selector, or if the run has no result, as when the backend never starts or
+a run-integrity check fails, the suite writes nothing. Nor does it when the test that called
+`tck.Run` was failed outside the scenarios, since both results could then say passed for a command
+that failed. It removes what an earlier run left under its
+name before it does anything else, so a suite that ran never leaves an older report behind. One that
+`-run` leaves out altogether is not run and touches nothing. A report with no `failed` in its
+`verdict` means the command passed.
 
-[Appendix F requires a run that did not execute the canonical set in full to fail][appendix-f-extending],
-because nothing in the format establishes that it did: `go test -run` matching one scenario name
-produces a green suite and a well-formed report describing a single scenario, and so does a mis-wired
-extension filesystem. After the run the suite compares what executed against the scenarios the
-embedded assets compile to — parsed by **godog's own parser**, so the expectation is exactly what a
-full run would have produced — and fails the test if any produced no outcome:
-
-```
-tck [in-memory]: 27 canonical scenario(s) did not run, so this is not a conformance run
-and its report must not be published:
-  - gherkin/errors.feature: Requesting the wrong type returns the code default: 0 of 11
-    executed (11 announced but never run, which is what a -run selector or a tag filter leaves behind)
-```
-
-A capability-gated scenario is not a gap: it ran the gate and is in the results as `SKIPPED` with its
-reason. Extension scenarios are counted and reported but can never close a gap.
+The stream shows each scenario with the outcome the suite counted. The canonical scenarios and the
+own tests are two godog runs; their streams are joined into one, and the second run's ids carry the
+prefix `own-`. A capability-gated scenario is in it as `SKIPPED` with its reason.
 
 ### Why Cucumber Messages, and why this exists in Go first
 
@@ -589,21 +589,18 @@ scenario is a `pickle`, every result a `testCase` with one `testStepFinished` pe
 scenario's outcome is the most severe of its step results.
 
 The row identity matters more than it looks. `feature` and `name` together do not identify a result:
-the type-mismatch matrix in `errors.feature` is eleven rows sharing one name. A pickle's
+the type-mismatch matrix in `errors.feature` is eight rows sharing one name. A pickle's
 `astNodeIds` end with the id of the `Examples` table row it was expanded from and the stream carries
 the `gherkinDocument` those ids belong to, so the row is recoverable from the stream alone — and a
 *skipped* row is identified the same way, which matters because the capability gate stops a scenario
 before its first step.
 
 **Go is the language that needed this most**, because godog counts a capability-gated skip in its
-**passed** tally — `56 scenarios (56 passed)` when eighteen of them did not run. Appendix F is
-unambiguous that such a scenario is reported as skipped with its reason and never as passed, and the
-harness does log it separately, but the headline number is what gets read. pytest and jest-cucumber
-report skips correctly, so this is the runner rather than the design. The report does not fix godog's
-summary; it makes the summary stop mattering, by accounting for every scenario with the gating
-capability in `testStepResult.message`.
+**passed** tally. Appendix F is unambiguous that such a scenario is reported as skipped with its
+reason and never as passed. The suite prints its own tally for that reason, and the report accounts
+for every scenario with the reason in `testStepResult.message`.
 
-godog 0.15.1 ships no Messages formatter — it registers `cucumber`, `events`, `junit`, `pretty` and
+godog ships no Messages formatter — it registers `cucumber`, `events`, `junit`, `pretty` and
 `progress` — so [`messages.go`](./messages.go) is one, registered through the public `godog.Format`
 plugin interface. Its JUnit output was not a usable fallback: a gated skip comes out as
 `skipped="0"` on the suite, in a non-standard `<error type="skipped">` element, with the step text
@@ -616,20 +613,20 @@ gate itself and lands in `TestStepResult.message`.
 
 ### What identifies a report
 
-`tck.specRevision` comes from [`revision.go`](./revision.go) and is the module version pinned in
-[`go.mod`](./go.mod) — the assets arrive as a Go module, so the pin *is* the revision. It is written
-by hand because nothing can generate it: a library package's test binary carries no module build
-information, so `runtime/debug.ReadBuildInfo` reports no dependencies from one, and the TCK always
-runs inside a library test binary. `TestSpecRevisionIsRecorded` reads `go.mod` and fails when the
-constant disagrees with the pin.
+`tck.specRevision` is the open-feature/spec commit the assets came from and `tck.specRelease` the
+tag of the assets module at it, both from [`revision.go`](./revision.go). They are written by hand,
+because a library package's test binary carries no module build information and the TCK always runs
+inside one; `TestSpecRevisionIsRecorded` compares them with the pin in [`go.mod`](./go.mod).
+`tck.version` is the release-please constant in [`version.go`](./version.go), and `sdk.version` comes
+from `go list -m` in the package under test. Where the go command cannot say, the suite fails rather
+than write a report without it.
 
 `provider.name` is what the provider reports through its own metadata, not `tck.WithName`, which is
 chosen to read well in a failure message and is therefore the *configuration*. No standard results
 format has a slot for the subject under test — Messages records the runner, the runtime and the
 machine — which is why the envelope has to name it. `declaration.declared` stays in the envelope
 because it is an *input* to reading the results rather than a summary of them: a `SKIPPED` scenario
-says the question was not put, and only the declaration says whether that is because the provider
-declines the capability.
+says the question was not put, with the reason beside it, and the declaration says what was claimed.
 
 ## The self-tests
 

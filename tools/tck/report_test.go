@@ -24,7 +24,7 @@ import (
 
 // TestResultsNeverCallASkippedScenarioPassed is the reason the report exists.
 //
-// Appendix F requires that a scenario skipped for an undeclared capability is
+// Appendix F requires that a scenario skipped for an unclaimed capability is
 // reported as skipped with the reason, never as passed. Go's runner does not
 // honour that in its own summary: godog counts capability-gated skips in its
 // passed tally, so the headline number the suite prints says something false and
@@ -32,7 +32,7 @@ import (
 //
 // The Messages stream is what makes the rule checkable rather than aspirational,
 // so this test asserts the property directly over the stream: every scenario
-// carrying a tag the suite did not declare is SKIPPED with a reason, and none of
+// carrying a tag the suite did not claim is SKIPPED with a reason, and none of
 // them is PASSED.
 // newCanonicalMemoryProvider is the in-memory provider every external self-test
 // drives, seeded with the canonical flag set.
@@ -48,7 +48,7 @@ func TestResultsNeverCallASkippedScenarioPassed(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv(tck.ReportDirEnv, dir)
 
-	// Deliberately narrow: declaring only Object leaves every event, lifecycle,
+	// Deliberately narrow: claiming only Object leaves every event, lifecycle,
 	// stale, unavailable and numeric-coercion scenario ungated and skipped,
 	// which is precisely the situation the rule governs.
 	tck.Run(t,
@@ -63,20 +63,20 @@ func TestResultsNeverCallASkippedScenarioPassed(t *testing.T) {
 
 	var skipped, passed int
 	for _, tc := range run.cases {
-		needsUndeclared := false
+		needsUnclaimed := false
 		for _, tag := range tc.tags {
 			// Only tags that gate a capability matter; the feature files are
 			// free to carry organisational tags that gate nothing.
 			if _, gates := tck.CapabilityForTag(tag); gates && !declared[tag] {
-				needsUndeclared = true
+				needsUnclaimed = true
 			}
 		}
 
 		switch {
-		case needsUndeclared:
+		case needsUnclaimed:
 			skipped++
 			if tc.status != messages.TestStepResultStatus_SKIPPED {
-				t.Errorf("scenario %q needs an undeclared capability but the stream reports it as %s; "+
+				t.Errorf("scenario %q needs an unclaimed capability but the stream reports it as %s; "+
 					"Appendix F requires it be reported as SKIPPED and never as passed",
 					tc.name, tc.status)
 			}
@@ -87,7 +87,7 @@ func TestResultsNeverCallASkippedScenarioPassed(t *testing.T) {
 		case tc.status == messages.TestStepResultStatus_PASSED:
 			passed++
 		default:
-			t.Errorf("scenario %q needs no undeclared capability but the stream reports it as %s: %s",
+			t.Errorf("scenario %q needs no unclaimed capability but the stream reports it as %s: %s",
 				tc.name, tc.status, tc.message)
 		}
 	}
@@ -216,7 +216,7 @@ func TestEnvelopeReferencesTheResults(t *testing.T) {
 // TestDeclarationOfNothingIsAnEmptyListNotNull keeps the difference between
 // stating none and saying nothing.
 //
-// The schema requires declared to be an array. A provider that declares no
+// The schema requires declared to be an array. A provider that claims no
 // capability is making a claim; null would be silence, and a consumer cannot
 // tell silence from a bug in the emitter.
 func TestDeclarationOfNothingIsAnEmptyListNotNull(t *testing.T) {
@@ -526,7 +526,7 @@ func TestSkippedOutlineRowsAreDistinguishable(t *testing.T) {
 		tck.WithName("skipped-outline"),
 		tck.WithControl(tck.PlainMemoryControl{}),
 		tck.WithProvider(newCanonicalMemoryProvider),
-		// A provider that declares nothing, so the @object outline is gated in
+		// A provider that claims nothing, so the @object outline is gated in
 		// the Before hook and never starts.
 		tck.WithCapabilities(),
 	)
@@ -542,7 +542,7 @@ func TestSkippedOutlineRowsAreDistinguishable(t *testing.T) {
 		}
 		rows++
 		if tc.status != messages.TestStepResultStatus_SKIPPED {
-			t.Errorf("%q is reported as %s; @object was not declared", outline, tc.status)
+			t.Errorf("%q is reported as %s; @object was not claimed", outline, tc.status)
 		}
 		row, ok := run.exampleRow(tc)
 		if !ok {
