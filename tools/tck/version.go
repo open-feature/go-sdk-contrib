@@ -6,24 +6,8 @@ import (
 	"strings"
 )
 
-// Version is this module's version. A conformance report names the version of the
-// module the run was built with, and this one where the go command names none.
+// Version is this module's version, which a conformance report names.
 const Version = "0.1.0" // x-release-please-version
-
-const modulePath = "github.com/open-feature/go-sdk-contrib/tools/tck"
-
-// tckVersion is the version a report and its results name.
-func tckVersion() string {
-	return tckVersionFrom(moduleVersion(modulePath))
-}
-
-// tckVersionFrom is tckVersion's choice, given what moduleVersion answered.
-func tckVersionFrom(asked string) string {
-	if asked == "" || asked == "(devel)" {
-		return Version
-	}
-	return strings.TrimPrefix(asked, "v")
-}
 
 // moduleVersion is the version of a module the running test was built with, or
 // "" when it cannot be established.

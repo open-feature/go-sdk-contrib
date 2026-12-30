@@ -9,7 +9,7 @@ import (
 )
 
 // The schema a report has to satisfy, copied unchanged from open-feature/spec at
-// 9cf0ebe0 (spec#425), path
+// 9e9658cb (spec#425), path
 // specification/assets/provider-tck/report/conformance-report.schema.json.
 //
 // Vendored because no release of the assets module holds it yet: v0.1.0, which
@@ -43,11 +43,11 @@ func checkReport(t *testing.T, data []byte) error {
 
 // Guards the guard: a validator that accepted anything would pass every report.
 func TestTheSchemaRejectsAReportThatBreaksIt(t *testing.T) {
-	output, dir, _ := reportedRun(t, "TestHelperStepsOnlySuite")
+	output, dir, _ := reportedRun(t, "TestHelperPassingSuite")
 	_, valid := helperReport(t, dir, output)
 
 	for name, broken := range map[string][2]string{
-		"no verdict":             {`"verdict"`, `"verdikt"`},
+		"no result":              {`"conformance"`, `"konformance"`},
 		"an abbreviated version": {`"specRevision": "` + SpecRevision, `"specRevision": "v0.1.0`},
 		"an unknown result":      {`"conformance": "passed"`, `"conformance": "partial"`},
 	} {
@@ -58,5 +58,20 @@ func TestTheSchemaRejectsAReportThatBreaksIt(t *testing.T) {
 		if err := checkReport(t, []byte(data)); err == nil {
 			t.Errorf("%s: the schema accepts it", name)
 		}
+	}
+}
+
+// The schema's condition on deviations has to look at the field that holds the
+// result: an entry naming a failing scenario and a passed run cannot both be.
+func TestTheSchemaRefusesAPassedRunWithAFailingScenarioDeviation(t *testing.T) {
+	output, dir, _ := reportedRun(t, "TestHelperDeviationForAFailingScenarioSuite")
+	_, valid := helperReport(t, dir, output)
+
+	data := strings.Replace(valid, `"conformance": "failed"`, `"conformance": "passed"`, 1)
+	if data == valid || !strings.Contains(data, `"scenario"`) {
+		t.Fatalf("the report holds no failed run with a scenario deviation:\n%s", valid)
+	}
+	if err := checkReport(t, []byte(data)); err == nil {
+		t.Errorf("the schema accepts it:\n%s", data)
 	}
 }

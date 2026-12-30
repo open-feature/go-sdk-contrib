@@ -389,7 +389,7 @@ func TestTheReportCarriesTheControlsBackendType(t *testing.T) {
 		{typedControl{}, BackendTypeCustom},
 	} {
 		r := &runner{cfg: config{Name: "report", Control: tc.control}}
-		if got := r.buildReport("", "", &phase{}, nil).Backend.BackendType; got != tc.want {
+		if got := r.buildReport("", "", &phase{}).Backend.BackendType; got != tc.want {
 			t.Errorf("%s control: report says %q, want %q", tc.control.Description(), got, tc.want)
 		}
 	}
@@ -418,7 +418,7 @@ func TestADeviationsIssueIsAnAbsoluteURI(t *testing.T) {
 			continue
 		}
 		r := &runner{cfg: config{Name: "report", Control: stubControl{}, KnownDeviations: deviations}}
-		data, err := json.Marshal(r.buildReport("report.ndjson", "sha256:"+strings.Repeat("0", 64), &phase{passed: true}, nil))
+		data, err := json.Marshal(r.buildReport("report.ndjson", "sha256:"+strings.Repeat("0", 64), &phase{passed: true}))
 		if err != nil {
 			t.Fatal(err)
 		}

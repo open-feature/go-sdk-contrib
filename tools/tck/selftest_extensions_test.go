@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/cucumber/godog"
-	messages "github.com/cucumber/messages/go/v34"
 	"github.com/open-feature/go-sdk-contrib/tools/tck"
 	"github.com/open-feature/go-sdk/openfeature"
 )
@@ -19,11 +18,6 @@ import (
 // per-scenario reset — rather than in a harness of their own. These tests are
 // the end-to-end proof that tck.WithFeatures and tck.WithSteps do that, and
 // that they change nothing when unset.
-
-// extensionFeatureURI is where testdata/tck-extensions/vendor.feature appears
-// once the suite has mounted it. The prefix is what tells an extension result
-// apart from a canonical one.
-const extensionFeatureURI = "extensions/vendor.feature"
 
 // vendorSteps is the fixture adopter glue: one step that resolves a flag
 // through the provider the TCK registered, and one that asserts what it saw.
@@ -127,37 +121,12 @@ func TestExtensionsRunInTheCanonicalSuite(t *testing.T) {
 
 	run := readRun(t, dir, "with-extensions")
 
-	var canonical, extension int
-	for _, tc := range run.cases {
-		switch {
-		case tc.uri == extensionFeatureURI:
-			extension++
-			if tc.status != messages.TestStepResultStatus_PASSED {
-				t.Errorf("the extension scenario %q is reported as %s: %s",
-					tc.name, tc.status, tc.message)
-			}
-		case isCanonicalURI(tc.uri):
-			canonical++
-		default:
-			t.Errorf("scenario %q came from %s, which is neither canonical nor an extension",
-				tc.name, tc.uri)
-		}
+	// The report is about conformance alone, so its results hold none of the
+	// adopter's scenarios.
+	if len(canonicalOnly(run.cases)) != len(run.cases) || len(run.cases) == 0 {
+		t.Errorf("the results hold %d scenarios, %d of them canonical", len(run.cases),
+			len(canonicalOnly(run.cases)))
 	}
-
-	if extension != 1 {
-		t.Errorf("the stream reports %d extension scenarios, want the 1 in the fixture", extension)
-	}
-	if canonical == 0 {
-		t.Fatal("no canonical scenario ran alongside the extension, so the two did not share a suite")
-	}
-
-	// The adopter's feature source is carried in the results like any other, so
-	// a consumer can read the question behind the extension result.
-	if _, ok := run.sources[extensionFeatureURI]; !ok {
-		t.Error("the stream does not carry the extension feature's source")
-	}
-
-	t.Logf("one suite ran %d canonical and %d extension scenario(s)", canonical, extension)
 }
 
 // TestNoExtensionsChangesNothing is the other half: a configuration without
@@ -229,7 +198,8 @@ func TestAnExtensionCannotShadowACanonicalScenario(t *testing.T) {
 	t.Setenv(tck.ReportDirEnv, dir)
 	// A later option wins over an earlier one, so this points the same suite at
 	// the shadowing filesystem instead of the ordinary extension one.
-	opts := append(vendorConfig("shadow", newVendorSteps()),
+	steps := newVendorSteps()
+	opts := append(vendorConfig("shadow", steps),
 		tck.WithFeatures(os.DirFS("testdata/tck-shadow")))
 	tck.Run(t, opts...)
 	shadowed := readRun(t, dir, "shadow")
@@ -261,23 +231,10 @@ func TestAnExtensionCannotShadowACanonicalScenario(t *testing.T) {
 		}
 	}
 
-	// The fixture ran too, as an addition, under its own URI.
+	// The fixture ran too, as an addition: its step is the adopter's own.
 	const shadowName = "Resolve values"
-	fixture := 0
-	for _, tc := range shadowed.cases {
-		if tc.uri != "extensions/evaluation.feature" {
-			continue
-		}
-		fixture++
-		if tc.name != shadowName {
-			t.Errorf("the fixture scenario is named %q, want %q", tc.name, shadowName)
-		}
-		if tc.status != messages.TestStepResultStatus_PASSED {
-			t.Errorf("the fixture scenario is reported as %s: %s", tc.status, tc.message)
-		}
-	}
-	if fixture != 1 {
-		t.Errorf("%d results came from the shadowing fixture, want 1", fixture)
+	if steps.count() == 0 {
+		t.Error("the shadowing fixture's step never ran")
 	}
 
 	// And the canonical Scenario Outline of the same name kept all of its rows,
@@ -293,8 +250,7 @@ func TestAnExtensionCannotShadowACanonicalScenario(t *testing.T) {
 			shadowName, canonicalRows)
 	}
 
-	t.Logf("%d canonical scenarios unchanged; the shadowing fixture added 1 under extensions/",
-		len(after))
+	t.Logf("%d canonical scenarios unchanged", len(after))
 }
 
 func isCanonicalURI(uri string) bool {

@@ -533,25 +533,24 @@ $ jq . reports/in-memory.json
   "declaration": {
     "declared": ["@disabled-flags", "@fully-typed-values", "@large-integers", "@object", "@standard-reasons", "@string-typing", "@variants"]
   },
-  "verdict": { "conformance": "passed" },
+  "conformance": "passed",
   "results": {
     "format": "cucumber-messages",
     "formatVersion": "34.2.1",
     "location": "in-memory.ndjson",
-    "digest": "sha256:3762a1175f7d5ebeb543d0e7695d9ce7f6d7abe4111e2c2219b9433d6f063fed"
+    "digest": "sha256:78d8cc6701bb7b9c50699497e9a748376032358ff8aa9da34a9e196321b95ec3"
   }
 }
 ```
 
-The envelope says what was tested, what the provider claims and whether the run passed; it does not
-contain the results, because a Messages stream carries the feature sources and a consumer deciding
+The envelope says what was tested, what the provider claims and whether conformance passed; it does
+not contain the results, because a Messages stream carries the feature sources and a consumer deciding
 whether it cares about a report should not have to fetch a whole run to find out. `results.digest`
 covers the payload byte for byte.
 
-`verdict` holds the [two results](#when-a-run-passes) as the test command reached them: `conformance`,
-and `ownTests` when the suite configures extension feature files, even if none loads or none is
-found; steps alone test nothing, so then it is left out. They are stated because the results cannot always show
-them: an extension file that does not load leaves no scenario behind.
+**The report is about conformance only.** `conformance` is `passed` or `failed` for the canonical
+scenarios, and the results file holds those alone. Your own tests show their result in the console and
+fail the command when one fails, so the command can fail while the report says `passed`.
 `knownDeviations` carries each current entry with the `capability` or the `scenario` it names; an
 outdated one is left out.
 
@@ -561,11 +560,8 @@ line to publish one. Unset means no report, which is not an error. It selects an
 not a run gate.
 
 Several suites write their own pair of files each, named after `tck.WithName` with anything but
-letters, digits, `.`, `-` and `_` made a hyphen. The names have to stay different: within one test
-binary a second suite for the same file is refused, but the test binaries of different modules
-writing into one directory cannot see each other, so give their suites different names. The two
-files are written under temporary names and renamed, the envelope last, so a `<name>.json` that is
-there is complete.
+letters, digits, `.`, `-` and `_` made a hyphen, so give suites that write into one directory
+different names.
 
 Two adjacent fields mean different things. `provider.configuration` is the provider's own mode —
 which of several materially different configurations was tested — and comes from `tck.WithName`.
@@ -575,19 +571,15 @@ which of several materially different configurations was tested — and comes fr
 
 ### When no report is written
 
-A failed scenario is in the report. A partial run is not: if a scenario that should have run did not,
-say under a `go test -run` selector, or if the run has no result, as when the backend never starts or
-a run-integrity check fails, the suite writes nothing. Nor does it when the test that called
-`tck.Run` was failed outside the scenarios, since both results could then say passed for a command
-that failed. It removes what an earlier run left under its
-name before it does anything else, so a suite that ran never leaves an older report behind. One that
-`-run` leaves out altogether is not run and touches nothing. A report with no `failed` in its
-`verdict` means the command passed.
+A failed canonical scenario is in the report. A partial run is not: if a canonical scenario that should
+have run did not, say under a `go test -run` selector, or if the run has no result, as when the backend
+never starts or a run-integrity check fails, the suite writes nothing. Nor does it when the test that
+called `tck.Run` was failed outside the canonical scenarios while they ran. It removes what an earlier
+run left under its name before it does anything else, so a suite that ran never leaves an older report
+behind. One that `-run` leaves out altogether is not run and touches nothing.
 
-The stream shows each scenario with the outcome the suite counted. The canonical scenarios and the
-own tests are two godog runs; their streams are joined into one, and the second run's ids carry the
-prefix `own-`. A capability-gated scenario is in it as `SKIPPED` with its reason, and so is one the
-suite's tags leave out, a whole feature file of them included.
+The report is written as soon as the canonical scenarios have run, before your own tests start. A
+capability-gated scenario is in the results as `SKIPPED` with its reason.
 
 ### Why Cucumber Messages, and why this exists in Go first
 
@@ -607,7 +599,7 @@ before its first step.
 **Go is the language that needed this most**, because godog counts a capability-gated skip in its
 **passed** tally. Appendix F is unambiguous that such a scenario is reported as skipped with its
 reason and never as passed. The suite prints its own tally for that reason, and the report accounts
-for every scenario with the reason in `testStepResult.message`.
+for every canonical scenario with the reason in `testStepResult.message`.
 
 godog ships no Messages formatter — it registers `cucumber`, `events`, `junit`, `pretty` and
 `progress` — so [`messages.go`](./messages.go) is one, registered through the public `godog.Format`

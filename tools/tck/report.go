@@ -5,13 +5,10 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
-	"testing"
 )
 
 // ReportDirEnv names the directory a conformance report is written to.
@@ -25,7 +22,8 @@ import (
 //
 // Unset means no report, which is the default and is not an error. A partial
 // run and one with no result write none either, and a suite removes what an
-// earlier run left under its name before it starts.
+// earlier run left under its name before it starts. Suites writing into one
+// directory need different names.
 const ReportDirEnv = "TCK_REPORT_DIR"
 
 // reportSchemaVersion is the major version of the report schema this emitter
@@ -52,11 +50,14 @@ type conformanceReport struct {
 	TCK           reportTCK         `json:"tck"`
 	Backend       reportBackend     `json:"backend"`
 	Declaration   reportDeclaration `json:"declaration"`
-	Verdict       reportVerdict     `json:"verdict"`
+	// Conformance is "passed" or "failed", for the canonical scenarios alone:
+	// own tests are not part of the report, so the command can fail because of
+	// them while this says passed.
+	Conformance string `json:"conformance"`
 
 	// KnownDeviations are the defects the provider author acknowledges, from
 	// tck.WithKnownDeviations. Each names the unclaimed capability or the
-	// failing basic scenario it explains, and none changes the verdict. An
+	// failing basic scenario it explains, and none changes the result. An
 	// outdated one, whose basic scenario passes, is left out.
 	//
 	// Omitted when there are none, which is silence rather than a claim of
@@ -119,16 +120,6 @@ type reportDeclaration struct {
 	Declared []string `json:"declared"`
 }
 
-// reportVerdict is the two results of the run, "passed" or "failed", as the test
-// command decided them.
-type reportVerdict struct {
-	Conformance string `json:"conformance"`
-	// OwnTests is present when the suite configures extension feature files with
-	// WithFeatures, even if none loads or none is found, and left out otherwise:
-	// steps alone test nothing.
-	OwnTests string `json:"ownTests,omitempty"`
-}
-
 // reportResults says where the executed results live and in what format.
 //
 // Referenced rather than inlined because a Messages stream carries the feature
@@ -157,18 +148,17 @@ type reportResults struct {
 	Digest string `json:"digest,omitempty"`
 }
 
-// buildReport assembles the envelope around a results payload already written.
-// own is nil when the suite configures no extension feature files.
-func (r *runner) buildReport(location, digest string, conformance, own *phase) conformanceReport {
+// buildReport assembles the envelope around the results of the canonical run.
+func (r *runner) buildReport(location, digest string, conformance *phase) conformanceReport {
 	declared := r.caps.sorted()
 	tags := make([]string, 0, len(declared))
 	for _, capability := range declared {
 		tags = append(tags, capability.Tag())
 	}
 
-	verdict := reportVerdict{Conformance: verdictOf(conformance.passed)}
-	if own != nil {
-		verdict.OwnTests = verdictOf(own.passed)
+	result := "failed"
+	if conformance.passed {
+		result = "passed"
 	}
 	deviations, _ := r.splitDeviations(conformance.results)
 
@@ -182,7 +172,7 @@ func (r *runner) buildReport(location, digest string, conformance, own *phase) c
 		SDK: reportSDK{Name: goSDKModule, Version: moduleVersion(goSDKModule)},
 		TCK: reportTCK{
 			Implementation: tckImplementation,
-			Version:        tckVersion(),
+			Version:        Version,
 			SpecRevision:   SpecRevision,
 			SpecRelease:    SpecRelease,
 		},
@@ -191,7 +181,7 @@ func (r *runner) buildReport(location, digest string, conformance, own *phase) c
 			BackendType: backendTypeOf(r.cfg.Control),
 		},
 		Declaration:     reportDeclaration{Declared: tags},
-		Verdict:         verdict,
+		Conformance:     result,
 		KnownDeviations: deviations,
 		Results: reportResults{
 			Format:        resultsFormatCucumberMessages,
@@ -200,13 +190,6 @@ func (r *runner) buildReport(location, digest string, conformance, own *phase) c
 			Digest:        digest,
 		},
 	}
-}
-
-func verdictOf(passed bool) string {
-	if passed {
-		return "passed"
-	}
-	return "failed"
 }
 
 // removeReport removes what an earlier run of this suite left in the report
@@ -243,42 +226,30 @@ const (
 	tckImplementation = "go-sdk-contrib/tools/tck"
 )
 
-// writeReport emits the report if ReportDirEnv is set.
+// writeReport emits the report of the canonical run if ReportDirEnv is set.
 //
 // One run writes two files: the results payload as Cucumber Messages ndjson,
-// and the envelope naming and digesting it. Everything is checked and encoded
-// before anything is written; see publishReport for how.
+// and then the envelope naming and digesting it.
 //
 // A failure to write is reported as a test failure rather than logged and
 // ignored. CI that asked for a report and silently did not get one is how a
 // publishing pipeline ends up serving a stale result forever.
-func (r *runner) writeReport(conformance, own *phase) {
+func (r *runner) writeReport(conformance *phase) {
 	dir := strings.TrimSpace(os.Getenv(ReportDirEnv))
 	if dir == "" {
 		return
 	}
-	if !conformance.complete || (own != nil && !own.complete) {
+	if !conformance.complete {
 		r.t.Logf("tck [%s]: no conformance report: the run is partial", r.cfg.Name)
 		return
 	}
-	// A report with no "failed" in it says the command passed. A step, factory or
-	// control that fails the caller's test makes that untrue.
-	failed := !conformance.passed || (own != nil && !own.passed)
-	if conformance.outside || (own != nil && own.outside) || (r.t.Failed() && !failed) {
+	if conformance.outside {
 		r.t.Logf("tck [%s]: no conformance report: the test that called tck.Run was failed outside "+
-			"the scenarios, so the two results do not say how the command ends", r.cfg.Name)
+			"the scenarios, so there is no result", r.cfg.Name)
 		return
 	}
 
 	results := conformance.messages.bytes()
-	if len(results) != 0 && own != nil {
-		merged, err := mergeStreams(results, own.messages.bytes())
-		if err != nil {
-			r.t.Errorf("tck [%s]: could not join the results of the two runs: %v", r.cfg.Name, err)
-			return
-		}
-		results = merged
-	}
 	if len(results) == 0 {
 		r.t.Errorf("tck [%s]: the Cucumber Messages formatter produced nothing, so there "+
 			"are no results to report; an envelope pointing at an empty payload would be worse "+
@@ -290,7 +261,7 @@ func (r *runner) writeReport(conformance, own *phase) {
 	location := base + ".ndjson"
 
 	sum := sha256.Sum256(results)
-	report := r.buildReport(location, "sha256:"+hex.EncodeToString(sum[:]), conformance, own)
+	report := r.buildReport(location, "sha256:"+hex.EncodeToString(sum[:]), conformance)
 
 	if report.SDK.Version == "" {
 		r.t.Errorf("tck [%s]: no conformance report: the version of %s cannot be established, "+
@@ -303,102 +274,22 @@ func (r *runner) writeReport(conformance, own *phase) {
 		r.t.Errorf("tck [%s]: could not encode the conformance report: %v", r.cfg.Name, err)
 		return
 	}
-	data = append(data, '\n')
 
-	if err := publishReport(dir, base, results, data); err != nil {
+	// The envelope last: it is what says there is a report.
+	err = os.MkdirAll(dir, 0o755)
+	if err == nil {
+		err = os.WriteFile(filepath.Join(dir, location), results, 0o644)
+	}
+	if err == nil {
+		err = os.WriteFile(filepath.Join(dir, base+".json"), append(data, '\n'), 0o644)
+	}
+	if err != nil {
 		r.t.Errorf("tck [%s]: could not write the conformance report to %s: %v", r.cfg.Name, dir, err)
 		return
 	}
 
 	r.t.Logf("tck [%s]: conformance report written to %s, results to %s",
 		r.cfg.Name, filepath.Join(dir, base+".json"), filepath.Join(dir, location))
-}
-
-// publishReport writes the two files whole or not at all. Both are written under
-// temporary names and then renamed, the envelope last, since it is what says
-// there is a report. On an error neither is left.
-func publishReport(dir, base string, results, envelope []byte) (err error) {
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return err
-	}
-	files := []struct {
-		name string
-		data []byte
-	}{{base + ".ndjson", results}, {base + ".json", envelope}}
-
-	temporary := make([]string, 0, len(files))
-	defer func() {
-		if err == nil {
-			return
-		}
-		// Best effort: the error being returned is the one to act on.
-		for _, path := range temporary {
-			_ = os.Remove(path)
-		}
-		for _, file := range files {
-			_ = os.Remove(filepath.Join(dir, file.name))
-		}
-	}()
-
-	for _, file := range files {
-		temp, err := os.CreateTemp(dir, file.name+".*.tmp")
-		if err != nil {
-			return err
-		}
-		temporary = append(temporary, temp.Name())
-		_, err = temp.Write(file.data)
-		// CreateTemp makes a file only its owner can read.
-		if err := errors.Join(err, temp.Chmod(0o644), temp.Close()); err != nil {
-			return err
-		}
-	}
-	for i, file := range files {
-		if err := os.Rename(temporary[i], filepath.Join(dir, file.name)); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// reportClaims is which test of this binary writes each pair of report files.
-var reportClaims = struct {
-	sync.Mutex
-	byStem map[string]reportClaim
-}{byStem: map[string]reportClaim{}}
-
-type reportClaim struct {
-	test    string
-	running bool
-}
-
-// claimReport refuses a suite whose report files another suite of this test
-// binary writes: two names can make one file name, and one run would replace or
-// remove the other's report. The same test running again, as under -count, is
-// the same suite. Separate test binaries cannot see each other.
-func claimReport(t *testing.T, name string) error {
-	dir := strings.TrimSpace(os.Getenv(ReportDirEnv))
-	if dir == "" || name == "" {
-		return nil
-	}
-	stem, err := filepath.Abs(filepath.Join(dir, reportBaseName(name)))
-	if err != nil {
-		return err
-	}
-
-	reportClaims.Lock()
-	defer reportClaims.Unlock()
-
-	if claim, taken := reportClaims.byStem[stem]; taken && (claim.running || claim.test != t.Name()) {
-		return fmt.Errorf("another suite of this test binary writes %s.json, in %s: give the suites "+
-			"names that differ in more than punctuation", reportBaseName(name), claim.test)
-	}
-	reportClaims.byStem[stem] = reportClaim{test: t.Name(), running: true}
-	t.Cleanup(func() {
-		reportClaims.Lock()
-		defer reportClaims.Unlock()
-		reportClaims.byStem[stem] = reportClaim{test: t.Name()}
-	})
-	return nil
 }
 
 // reportBaseName turns a suite name into the stem both report files share.

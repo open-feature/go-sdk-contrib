@@ -123,48 +123,6 @@ type messagesSink struct {
 	// skipReason returns the reason a scenario was skipped, or "" if it was
 	// not, keyed by pickle id.
 	skipReason func(pickleID string) string
-	// outcome is what the suite counts a scenario as where that is not a pass,
-	// with the reason, or "" otherwise. godog's events show a failure as a skip
-	// or a pass when a hook answers it with godog.ErrSkip or reports it where
-	// godog no longer looks, and the stream has to agree with the result.
-	outcome func(pickleID string) (messages.TestStepResultStatus, string)
-	// parsed is every feature file of the run in progress, and leftOut why a
-	// scenario of them was not to run. godog drops what its tag filter leaves
-	// out before a formatter hears of it, a whole file included, and the stream
-	// has to show those as skipped. Nil where nothing can be left out.
-	parsed  func() []parsedFeature
-	leftOut func(pickle *messages.Pickle) (string, bool)
-}
-
-// parsedFeature is one feature file as godog parses it.
-type parsedFeature struct {
-	document *messages.GherkinDocument
-	uri      string
-	content  []byte
-	pickles  []*messages.Pickle
-}
-
-// parsedFeaturesOf parses the feature files of a run with no tag filter. godog
-// numbers every parse of the same files the same way, before it filters, so
-// these pickles have the ids the run's have.
-func parsedFeaturesOf(features featureSet) ([]parsedFeature, error) {
-	found, err := godog.TestSuite{
-		Options: &godog.Options{FS: features.fsys, Paths: features.paths},
-	}.RetrieveFeatures()
-	if err != nil {
-		return nil, err
-	}
-
-	parsed := make([]parsedFeature, 0, len(found))
-	for _, feature := range found {
-		parsed = append(parsed, parsedFeature{
-			document: feature.GherkinDocument,
-			uri:      feature.Uri,
-			content:  feature.Content,
-			pickles:  feature.Pickles,
-		})
-	}
-	return parsed, nil
 }
 
 var (
@@ -300,11 +258,6 @@ func (f *messagesFormatter) Feature(document *messages.GherkinDocument, uri stri
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
-	f.addFeature(document, uri, content)
-}
-
-// addFeature is Feature for a caller that holds the lock.
-func (f *messagesFormatter) addFeature(document *messages.GherkinDocument, uri string, content []byte) {
 	if f.seenFeature[uri] {
 		return
 	}
@@ -340,11 +293,6 @@ func (f *messagesFormatter) Pickle(pickle *messages.Pickle) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 
-	f.addPickle(pickle)
-}
-
-// addPickle is Pickle for a caller that holds the lock.
-func (f *messagesFormatter) addPickle(pickle *messages.Pickle) {
 	if pickle == nil || f.seenPickle[pickle.Id] {
 		return
 	}
@@ -482,7 +430,6 @@ func (f *messagesFormatter) Summary() {
 	if f.sink == nil || f.sink.out == nil {
 		return
 	}
-	f.addLeftOut()
 
 	envelopes := make([]*messages.Envelope, 0, len(f.static)+4*len(f.order)+3)
 
@@ -504,10 +451,6 @@ func (f *messagesFormatter) Summary() {
 		tc := f.cases[pickleID]
 		if tc == nil {
 			continue
-		}
-
-		if f.sink.outcome != nil {
-			tc.agree(f.sink.outcome(pickleID))
 		}
 
 		testSteps := make([]*messages.TestStep, 0, len(tc.steps))
@@ -594,133 +537,6 @@ func (f *messagesFormatter) Summary() {
 	}
 }
 
-// addLeftOut adds the scenarios godog never announced, as skipped with their
-// reason. One that was not announced and was to run stays missing: that run is
-// partial. The caller holds the lock.
-func (f *messagesFormatter) addLeftOut() {
-	if f.sink.parsed == nil || f.sink.leftOut == nil {
-		return
-	}
-	for _, feature := range f.sink.parsed() {
-		for _, pickle := range feature.pickles {
-			if f.seenPickle[pickle.Id] {
-				continue
-			}
-			reason, leftOut := f.sink.leftOut(pickle)
-			if !leftOut {
-				continue
-			}
-			f.addFeature(feature.document, feature.uri, feature.content)
-			f.addPickle(pickle)
-			for _, step := range f.cases[pickle.Id].steps {
-				step.status, step.message, step.reported = messages.TestStepResultStatus_SKIPPED, reason, true
-			}
-		}
-	}
-}
-
-// agree brings a scenario's steps to what the suite counted: the last step is
-// marked where the events leave a milder outcome, and a skip that came with no
-// reason, as one a step or hook of the adopter's makes, gets the suite's.
-func (tc *messagesTestCase) agree(status messages.TestStepResultStatus, message string) {
-	if status == "" || len(tc.steps) == 0 {
-		return
-	}
-	worst := messages.TestStepResultStatus_UNKNOWN
-	for _, ts := range tc.steps {
-		if statusSeverity[ts.status] > statusSeverity[worst] {
-			worst = ts.status
-		}
-	}
-	// Anything above SKIPPED is a failure already.
-	if statusSeverity[worst] < statusSeverity[status] &&
-		statusSeverity[worst] <= statusSeverity[messages.TestStepResultStatus_SKIPPED] {
-		last := tc.steps[len(tc.steps)-1]
-		last.status, last.message = status, message
-	}
-	if status != messages.TestStepResultStatus_SKIPPED {
-		return
-	}
-	for _, ts := range tc.steps {
-		if ts.status == messages.TestStepResultStatus_SKIPPED && ts.message == "" {
-			ts.message = message
-		}
-	}
-}
-
-// streamIDKeys are the fields of a Messages envelope that hold an id or refer to
-// one.
-var streamIDKeys = map[string]bool{
-	"id": true, "pickleId": true, "testCaseId": true, "testCaseStartedId": true,
-	"testStepId": true, "pickleStepId": true, "astNodeId": true, "astNodeIds": true,
-	"hookId": true, "stepDefinitionIds": true,
-}
-
-// mergeStreams joins the streams of the two runs into the stream of one. godog
-// numbers each run's parse from zero again, so the second one's ids get a prefix.
-func mergeStreams(first, second []byte) ([]byte, error) {
-	var merged bytes.Buffer
-	encoder := json.NewEncoder(&merged)
-	end := &messages.TestRunFinished{Success: true}
-
-	for i, stream := range [][]byte{first, second} {
-		decoder := json.NewDecoder(bytes.NewReader(stream))
-		decoder.UseNumber()
-		for decoder.More() {
-			var envelope map[string]any
-			if err := decoder.Decode(&envelope); err != nil {
-				return nil, fmt.Errorf("reading a results stream: %w", err)
-			}
-			if finished, ok := envelope["testRunFinished"].(map[string]any); ok {
-				end.Success = end.Success && finished["success"] == true
-				continue
-			}
-			if i == 1 {
-				if envelope["meta"] != nil || envelope["testRunStarted"] != nil {
-					continue
-				}
-				prefixIDs(envelope, "own-")
-			}
-			if err := encoder.Encode(envelope); err != nil {
-				return nil, err
-			}
-		}
-	}
-
-	end.Timestamp = timestamp(time.Now())
-	if err := encoder.Encode(&messages.Envelope{TestRunFinished: end}); err != nil {
-		return nil, err
-	}
-	return merged.Bytes(), nil
-}
-
-// prefixIDs prefixes every id under a decoded envelope.
-func prefixIDs(value any, prefix string) {
-	switch value := value.(type) {
-	case []any:
-		for _, element := range value {
-			prefixIDs(element, prefix)
-		}
-	case map[string]any:
-		for key, field := range value {
-			if !streamIDKeys[key] {
-				prefixIDs(field, prefix)
-				continue
-			}
-			switch id := field.(type) {
-			case string:
-				value[key] = prefix + id
-			case []any:
-				for i, element := range id {
-					if element, ok := element.(string); ok {
-						id[i] = prefix + element
-					}
-				}
-			}
-		}
-	}
-}
-
 // messagesMeta describes what produced the stream.
 //
 // Messages records the runner, the runtime and the machine. It has no slot for
@@ -731,7 +547,7 @@ func messagesMeta() *messages.Meta {
 		ProtocolVersion: messagesProtocolVersion(),
 		Implementation: &messages.Product{
 			Name:    tckImplementation,
-			Version: tckVersion(),
+			Version: Version,
 		},
 		Runtime: &messages.Product{Name: "go", Version: runtime.Version()},
 		Os:      &messages.Product{Name: runtime.GOOS},

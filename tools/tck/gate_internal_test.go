@@ -1293,7 +1293,7 @@ func TestTheReportDeclarationCannotClaimAReservedCapability(t *testing.T) {
 	}
 
 	r := &runner{cfg: config{Name: "gate", Control: stubControl{}}, caps: caps}
-	report := r.buildReport("gate.ndjson", "sha256:0", &phase{}, nil)
+	report := r.buildReport("gate.ndjson", "sha256:0", &phase{})
 
 	if report.Declaration.Declared == nil {
 		t.Fatal("declared is nil; the schema requires an array")

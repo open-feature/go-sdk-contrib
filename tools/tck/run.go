@@ -10,7 +10,6 @@ import (
 	"testing"
 
 	"github.com/cucumber/godog"
-	messages "github.com/cucumber/messages/go/v34"
 	"github.com/open-feature/go-sdk/openfeature"
 )
 
@@ -65,11 +64,7 @@ func Run(t *testing.T, opts ...Option) {
 		noResult(t, cfg.Name, fmt.Sprintf(format, args...))
 	}
 
-	// Both before anything that can end the run without a report. The claim is
-	// first, so that a refused suite removes nothing.
-	if err := claimReport(t, cfg.Name); err != nil {
-		none("%v", err)
-	}
+	// Before anything that can end the run without a report.
 	if err := removeReport(cfg.Name); err != nil {
 		none("an earlier conformance report could not be removed: %v", err)
 	}
@@ -122,8 +117,7 @@ func Run(t *testing.T, opts ...Option) {
 	// requested. It costs one buffer, and the alternative is a code path that
 	// only ever runs in CI.
 	registerMessagesFormatter()
-	if !installMessagesSink(cfg.Name, &messagesSink{out: runStream{r}, skipReason: r.skipReason,
-		outcome: r.streamOutcome, parsed: r.parsedFeatures, leftOut: r.adopterTagSkip}) {
+	if !installMessagesSink(cfg.Name, &messagesSink{out: runStream{r}, skipReason: r.skipReason}) {
 		none("two suites named %q are running at once; suite names must be unique within a test "+
 			"binary, since they also scope the OpenFeature domain and the report filenames", cfg.Name)
 	}
@@ -139,6 +133,9 @@ func Run(t *testing.T, opts ...Option) {
 	})
 	// At once, so that nothing the own tests do can lose it.
 	r.printConformance(os.Stdout, conformance)
+	// The report is about conformance alone, and written before the own tests
+	// run, so its results hold the canonical scenarios and nothing else.
+	r.writeReport(conformance)
 
 	var own *phase
 	if cfg.ExtensionFeatures != nil {
@@ -146,7 +143,6 @@ func Run(t *testing.T, opts ...Option) {
 	}
 
 	r.printOwnTests(os.Stdout, own)
-	r.writeReport(conformance, own)
 }
 
 // phase is one of the two runs a suite makes, and the result it gives.
@@ -162,10 +158,6 @@ type phase struct {
 	// messages is the run's Cucumber Messages stream. See messages.go.
 	messages lockedBuffer
 
-	// parsed is the run's feature files, where the suite's tags can leave
-	// scenarios of them out of the run.
-	parsed []parsedFeature
-
 	// ran is set once the phase's subtest ran, and passed is its outcome.
 	ran, passed bool
 
@@ -173,8 +165,8 @@ type phase struct {
 	// by something that is not one of its scenarios, which then give no result.
 	outside bool
 
-	// complete is set once every scenario of the phase is known to have run.
-	// Only then does the run get a report.
+	// complete is set once every canonical scenario is known to have run. Only
+	// then does the run get a report.
 	complete bool
 }
 
@@ -211,7 +203,8 @@ func (r *runner) runFeatures(t *testing.T, features featureSet, extension func(*
 			// Two formatters: the human-readable one on stdout, and the
 			// Messages stream the report references. Both are handed the same
 			// writer by godog, so the Messages formatter resolves its own sink
-			// rather than using it. See messages.go.
+			// rather than using it. Only the canonical run's stream is read. See
+			// messages.go.
 			Format: "pretty," + messagesFormatterName,
 			Output: os.Stdout,
 			// The canonical Gherkin comes embedded in the spec module this
@@ -245,28 +238,16 @@ func (r *runner) runFeatures(t *testing.T, features featureSet, extension func(*
 func (r *runner) runOwnTests(t *testing.T, p *phase) {
 	features, err := r.cfg.extensionFeatures()
 	if err != nil {
-		// A file that does not load fails the own tests and leaves nothing
-		// that could have run; the report says so.
-		p.complete = true
 		t.Errorf("tck [%s]: %v", r.cfg.Name, err)
 		return
 	}
 	expected, err := picklesOf(features)
-	if err != nil {
-		p.complete = true
-		t.Errorf("tck [%s]: an extension feature file could not be loaded: %v", r.cfg.Name, err)
-		return
-	}
-
-	// The same files once more, kept by feature, for the report's stream.
-	p.parsed, err = parsedFeaturesOf(features)
 	if err != nil {
 		t.Errorf("tck [%s]: an extension feature file could not be loaded: %v", r.cfg.Name, err)
 		return
 	}
 
 	if len(expected) == 0 {
-		p.complete = true
 		t.Errorf("tck [%s]: the extension feature files hold no scenario, so there is nothing to "+
 			"pass: check for a file without scenarios or an Examples table without rows", r.cfg.Name)
 		return
@@ -331,35 +312,6 @@ func (r *runner) current() *phase {
 		r.phase = &phase{}
 	}
 	return r.phase
-}
-
-// parsedFeatures is the feature files of the run in progress, for the stream.
-func (r *runner) parsedFeatures() []parsedFeature {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	return r.current().parsed
-}
-
-// streamOutcome is what a scenario of the run in progress counts as where that
-// is not a pass, for the Messages stream to agree with.
-func (r *runner) streamOutcome(scenarioID string) (messages.TestStepResultStatus, string) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-
-	for _, result := range r.current().results {
-		if result.id != scenarioID {
-			continue
-		}
-		switch result.outcome {
-		case outcomeFailed:
-			return messages.TestStepResultStatus_FAILED, "the suite counts this scenario as failed: " +
-				"a step or hook answered the failure with godog.ErrSkip, or reported it on godog.T " +
-				"where godog no longer looks"
-		case outcomeSkipped:
-			return messages.TestStepResultStatus_SKIPPED, result.skip.text
-		}
-	}
-	return "", ""
 }
 
 // initializeScenario binds the steps and hooks of one scenario. extension
