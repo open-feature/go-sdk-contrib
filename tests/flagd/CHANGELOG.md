@@ -1,11 +1,7 @@
 # Changelog
 
-## [3.0.0](https://github.com/open-feature/go-sdk-contrib/compare/tests/flagd/v2.3.0...tests/flagd/v3.0.0) (2026-12-30)
+## [2.4.0](https://github.com/open-feature/go-sdk-contrib/compare/tests/flagd/v2.3.0...tests/flagd/v2.4.0) (2026-12-30)
 
-
-### ⚠ BREAKING CHANGES
-
-* bucket on any context type; (fractional re-assignment) ([#932](https://github.com/open-feature/go-sdk-contrib/issues/932))
 
 ### ✨ New Features
 
