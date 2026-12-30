@@ -167,7 +167,6 @@ func (r *runner) initializeScenario(ctx *godog.ScenarioContext) {
 	trace := &stepTrace{}
 	ctx.Before(r.beforeScenario)
 	ctx.StepContext().After(trace.afterStep)
-	ctx.After(r.afterScenario)
 
 	registerProviderSteps(ctx)
 	registerFlagSteps(ctx)
@@ -180,7 +179,9 @@ func (r *runner) initializeScenario(ctx *godog.ScenarioContext) {
 		r.cfg.ExtensionSteps(ctx)
 	}
 
-	// Last, after any hook of the adopter's, so that it sees their errors.
+	// After any hook of the adopter's: the teardown so that theirs still see the
+	// provider under test, and the record so that it sees their errors.
+	ctx.After(r.afterScenario)
 	ctx.After(r.recordResult(trace))
 }
 
@@ -258,13 +259,13 @@ func (r *runner) beforeScenario(ctx context.Context, sc *godog.Scenario) (contex
 
 // afterScenario tears the scenario down. A skipped scenario has no state, which
 // is not an error.
-func (r *runner) afterScenario(ctx context.Context, _ *godog.Scenario, err error) (context.Context, error) {
+func (r *runner) afterScenario(ctx context.Context, _ *godog.Scenario, _ error) (context.Context, error) {
 	if state, stateErr := stateFrom(ctx); stateErr == nil {
-		if releaseErr := state.teardown(); releaseErr != nil {
-			return ctx, releaseErr
-		}
+		return ctx, state.teardown()
 	}
-	return ctx, err
+	// Returning err here would have godog report it a second time, as the
+	// hook's own.
+	return ctx, nil
 }
 
 // missingCapability reports the first capability a scenario needs that the

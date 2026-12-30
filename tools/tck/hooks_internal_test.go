@@ -3,9 +3,11 @@ package tck
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/cucumber/godog"
+	"github.com/open-feature/go-sdk/openfeature"
 )
 
 // failingScenario is an extension scenario that fails, followed by a step, so
@@ -70,5 +72,37 @@ func TestAHookCannotTurnAFailureIntoAGreenRun(t *testing.T) {
 				t.Fatal("the run passed although a scenario failed")
 			}
 		})
+	}
+}
+
+func TestHelperAfterHookUsesTheProvider(t *testing.T) {
+	onlyAsHelper(t)
+	inMemorySuite(t,
+		vendorFeature("\n  Scenario: asks\n    Given a stable provider\n"),
+		WithSteps(func(ctx *godog.ScenarioContext) {
+			ctx.After(func(ctx context.Context, sc *godog.Scenario, _ error) (context.Context, error) {
+				if sc.Name != "asks" {
+					return ctx, nil
+				}
+				client, err := ClientFromContext(ctx)
+				if err != nil {
+					return ctx, err
+				}
+				value, err := client.StringValue(ctx, "string-flag", "fallback", openfeature.EvaluationContext{})
+				if err != nil || value != "hi" {
+					return ctx, fmt.Errorf("the after hook got %q, %v from the provider under test", value, err)
+				}
+				return ctx, nil
+			})
+		}),
+	)
+}
+
+// An adopter's after-scenario hook still reaches the provider under test; it is
+// replaced only afterwards.
+func TestAnAfterHookStillSeesTheProvider(t *testing.T) {
+	output, err := runHelper(t, "TestHelperAfterHookUsesTheProvider")
+	if err != nil {
+		t.Fatalf("the adopter's hook found the provider gone:\n%s", output)
 	}
 }
