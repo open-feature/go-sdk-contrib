@@ -265,6 +265,7 @@ func (r *runner) initializeScenario(extension func(*godog.ScenarioContext)) func
 		if extension != nil {
 			extension(ctx)
 		}
+		ctx.StepContext().After(trace.afterAllStepHooks)
 
 		// After any hook of the adopter's: the teardown so that theirs still see
 		// the provider under test, and the record so that it sees their errors.

@@ -156,3 +156,97 @@ func TestAHookThatReportsOnGodogTFailsTheOwnTests(t *testing.T) {
 		})
 	}
 }
+
+// joinedSuite has one extension scenario that passes, and two hooks: one that
+// fails and one that answers with ErrSkip.
+func joinedSuite(t *testing.T, hooks func(ctx *godog.ScenarioContext, fail, skip error)) {
+	t.Helper()
+
+	inMemorySuite(t,
+		vendorFeature("\n  Scenario: joined\n    Given a vendor step that passes\n    And a vendor step that passes\n"),
+		WithSteps(func(ctx *godog.ScenarioContext) {
+			ctx.Step(`^a vendor step that passes$`, func() error { return nil })
+			hooks(ctx, errors.New("the hook's own check failed"), godog.ErrSkip)
+		}),
+	)
+}
+
+func TestHelperJoinedBeforeHooks(t *testing.T) {
+	onlyAsHelper(t)
+	joinedSuite(t, func(ctx *godog.ScenarioContext, fail, skip error) {
+		for _, err := range []error{fail, skip} {
+			ctx.Before(func(ctx context.Context, _ *godog.Scenario) (context.Context, error) { return ctx, err })
+		}
+	})
+}
+
+func TestHelperJoinedBeforeStepHooks(t *testing.T) {
+	onlyAsHelper(t)
+	joinedSuite(t, func(ctx *godog.ScenarioContext, fail, skip error) {
+		for _, err := range []error{fail, skip} {
+			ctx.StepContext().Before(func(ctx context.Context, _ *godog.Step) (context.Context, error) {
+				return ctx, err
+			})
+		}
+	})
+}
+
+func TestHelperJoinedAfterStepHooks(t *testing.T) {
+	onlyAsHelper(t)
+	joinedSuite(t, func(ctx *godog.ScenarioContext, fail, skip error) {
+		for _, err := range []error{fail, skip} {
+			ctx.StepContext().After(func(ctx context.Context, _ *godog.Step, _ godog.StepResultStatus, _ error) (context.Context, error) {
+				return ctx, err
+			})
+		}
+	})
+}
+
+func TestHelperJoinedAfterHooks(t *testing.T) {
+	onlyAsHelper(t)
+	joinedSuite(t, func(ctx *godog.ScenarioContext, fail, skip error) {
+		for _, err := range []error{fail, skip} {
+			ctx.After(func(ctx context.Context, _ *godog.Scenario, _ error) (context.Context, error) { return ctx, err })
+		}
+	})
+}
+
+// godog joins the errors of hooks and calls the whole a skip if any part is one.
+// A failure among them is a failure.
+func TestAFailureJoinedWithASkipStaysAFailure(t *testing.T) {
+	for _, helper := range []string{
+		"TestHelperJoinedBeforeHooks", "TestHelperJoinedBeforeStepHooks",
+		"TestHelperJoinedAfterStepHooks", "TestHelperJoinedAfterHooks",
+	} {
+		t.Run(helper, func(t *testing.T) {
+			output, err := runHelper(t, helper)
+			if _, _, failed, _ := tally(t, output, "own tests"); failed != 1 {
+				t.Errorf("the tally counts %d failed scenarios, want 1", failed)
+			}
+			if err == nil {
+				t.Fatal("the run passed although a hook failed")
+			}
+		})
+	}
+}
+
+func TestWhatIsMoreThanASkip(t *testing.T) {
+	boom := errors.New("boom")
+	for _, tc := range []struct {
+		err  error
+		want bool
+	}{
+		{nil, false},
+		{godog.ErrSkip, false},
+		{fmt.Errorf("before scenario hook failed: %w", fmt.Errorf("%w: not claimed", godog.ErrSkip)), false},
+		{errors.Join(godog.ErrSkip, godog.ErrSkip), false},
+		{boom, true},
+		{errors.Join(godog.ErrSkip, boom), true},
+		{fmt.Errorf("step error: %w", errors.Join(boom, godog.ErrSkip)), true},
+		{fmt.Errorf("%w and %w", godog.ErrSkip, boom), true},
+	} {
+		if got := moreThanASkip(tc.err); got != tc.want {
+			t.Errorf("moreThanASkip(%v) = %v, want %v", tc.err, got, tc.want)
+		}
+	}
+}

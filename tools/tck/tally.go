@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -72,6 +73,16 @@ func (t *stepTrace) afterStep(
 	return ctx, nil
 }
 
+// afterAllStepHooks is registered after every other step hook, so that it sees
+// their errors. godog passes a step hook's error on to the after-scenario hooks
+// only when the step is the one they run at.
+func (t *stepTrace) afterAllStepHooks(
+	ctx context.Context, _ *godog.Step, _ godog.StepResultStatus, err error,
+) (context.Context, error) {
+	t.failed = t.failed || moreThanASkip(err)
+	return ctx, nil
+}
+
 // recordResult notes the outcome of a scenario. It is registered as the last
 // after-scenario hook, so that it sees what every other hook did.
 //
@@ -85,9 +96,10 @@ func (r *runner) recordResult(trace *stepTrace) godog.AfterScenarioHook {
 		r.mu.Lock()
 		defer r.mu.Unlock()
 
-		fails := err != nil && !errors.Is(err, godog.ErrSkip)
-		trace.reported = trace.reported || fails
-		trace.failed = trace.failed || fails || reportedOnT(ctx)
+		// godog counts the scenario as failed unless a skip is anywhere in its
+		// error; a failure next to one has to be found and reported here.
+		trace.reported = trace.reported || (err != nil && !errors.Is(err, godog.ErrSkip))
+		trace.failed = trace.failed || moreThanASkip(err) || reportedOnT(ctx)
 
 		result := scenarioResult{uri: sc.Uri, name: sc.Name}
 		switch {
@@ -215,4 +227,23 @@ func (r *runner) writeResult(report *strings.Builder, p *phase) {
 		}
 		fmt.Fprintf(report, "tck [%s]:   skipped %s\n", r.cfg.Name, line)
 	}
+}
+
+// moreThanASkip reports whether an error holds anything besides ErrSkip.
+//
+// godog joins the errors of a scenario's hooks into one, and errors.Is finds
+// ErrSkip in the whole as soon as one part is a skip. So each part is looked at:
+// any that is not a skip is a failure.
+func moreThanASkip(err error) bool {
+	switch joined := err.(type) {
+	case nil:
+		return false
+	case interface{ Unwrap() []error }:
+		return slices.ContainsFunc(joined.Unwrap(), moreThanASkip)
+	case interface{ Unwrap() error }:
+		if inner := joined.Unwrap(); inner != nil {
+			return moreThanASkip(inner)
+		}
+	}
+	return !errors.Is(err, godog.ErrSkip)
 }
