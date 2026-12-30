@@ -17,12 +17,6 @@ import (
 // The backend is the unmodified flagd-testbed image, which serves the OFREP API
 // on container port 8016 alongside its own protocols and the launchpad control
 // API.
-//
-// **This suite is currently non-deterministic**: the launchpad's POST /start
-// returns before the flags are evaluable (open-feature/flagd-testbed#394) and
-// this provider has no initialisation to block on, so it races that load on
-// every scenario. No sleep or retry is being added here to hide it. README.md
-// has the numbers and the floor to read a red run against.
 
 const (
 	// Shared with the other conformance adoptions in this repository so that

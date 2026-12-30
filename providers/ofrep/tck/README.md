@@ -36,7 +36,7 @@ carries the short form beside the declaration.
 | --- | --- | --- |
 | `@object` | yes | `ObjectEvaluation` passes the decoded JSON object through, and every scalar request against it reports `TYPE_MISMATCH`. |
 | `@numeric-coercion` | yes | `ResolveInt` round-trips the decoded `float64` through `int64` and reports `TYPE_MISMATCH` when lossy. The other direction is deliberately loose — `integer-flag` as a float returns `10.0`, JSON having one number type — and has a passing scenario of its own, widening being lossless. |
-| `@variants` | yes | The response carries `variant` and the provider passes it into `ResolutionDetail`; seven of eight rows pass, the eighth asking for a flag the testbed does not serve. |
+| `@variants` | yes | The response carries `variant` and the provider passes it into `ResolutionDetail`; all eight rows pass. |
 | `@targeting` | yes | The evaluation context is the OFREP request body, so `targeting-key-flag` resolves `hit` for a matching key and `miss` otherwise. |
 | `@standard-reasons` | yes | The provider passes the server's `reason` through and flagd's OFREP endpoint sends Appendix F's mapping. Composes with `@targeting` and `@disabled-flags`, both declared, so none of its scenarios skips. |
 | `@disabled-flags` | yes | Expected to be impossible here and is not — see below. |
@@ -61,22 +61,13 @@ decoding doing it by accident.
 
 ## The tally
 
-**Three failures are the floor, and all three are the backend fixture**: the two flags the pinned
-`flagd-testbed` image does not serve, which [flagd-testbed#392][testbed-392] adds. None gets a
-known-deviation entry, because that would attribute a fixture gap to the provider; no provider
-deviation is recorded at all.
+Every scenario that runs passes on `flagd-testbed:v3.11.0`, and no known deviation is recorded.
 
-**Most runs have more than three, and the number moves.** Eleven consecutive runs against
-`flagd-testbed:v3.8.0` gave 41, 12, 11, 33, 5, 19, 21, 40, 20, 4 and 3 failures — three of the worst
-from the hand-rolled container wrapper this suite replaced, which is how we know the flapping belongs
-to the backend. Every extra failure is `FLAG_NOT_FOUND`, a stale value, or a `reason` of `ERROR`, on
-a flag the testbed demonstrably serves. It is the launchpad's `POST /start` returning before the
-flags are evaluable, which a provider with no initialisation to block on races on every scenario;
-[flagd-testbed#394][testbed-394] measures it and fixes it. **No sleep or retry is being added to
-compensate.** Read a red run against the floor, judge `@standard-reasons` on whether its scenarios
-fail *consistently*, and re-run before concluding.
+On `flagd-testbed:v3.8.0` this suite failed between 3 and 41 scenarios at random: flagd reported ready
+before it served the flags, and this provider has no initialisation to block on.
+[flagd#2050][flagd-2050] makes flagd wait for its flag store, and the pinned image has it. A
+`FLAG_NOT_FOUND` or a stale value on a served flag is a failure to investigate, not noise.
 
-[testbed-392]: https://github.com/open-feature/flagd-testbed/pull/392
-[testbed-394]: https://github.com/open-feature/flagd-testbed/pull/394
+[flagd-2050]: https://github.com/open-feature/flagd/pull/2050
 
 [appendix-f-ci]: https://github.com/open-feature/spec/blob/main/specification/appendix-f-provider-conformance.md#running-the-suite-in-ci
