@@ -22,8 +22,8 @@ The unmodified `flagd-testbed` image, described by
 serves the OFREP API on container port **8016** alongside its own protocols and the launchpad control
 API on **8080**, so the provider is exercised against a real, conformant OFREP backend seeded with the
 canonical flag set, with no new image. Only this suite reads that Compose file, and it asks the
-harness for 8016. The flagd suites take their stack from the `flagd-testbed/v4` Go module, so the two
-run different testbed releases.
+harness for 8016. The flagd suites take their stack from the `flagd-testbed/v4` Go module, which pins
+the same release for them.
 
 ## What it claims
 
@@ -64,7 +64,7 @@ The suite has no extension scenarios, so its one result is conformance; own test
 none. `make tck` prints the claims and both lines last and adds them to the job summary. A scenario is
 a subtest, `TestOFREPConformance/conformance/<scenario>`.
 
-Every scenario that runs passes on `flagd-testbed:v3.13.0`, and no known deviation is recorded.
+Every scenario that runs passes on `flagd-testbed:v4.0.0-beta.5`, and no known deviation is recorded.
 
 On `flagd-testbed:v3.8.0` this suite failed between 3 and 41 scenarios. Three always failed, on flags
 that image did not serve: `integral-float-flag` and `large-integer-flag`, which
