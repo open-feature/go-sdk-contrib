@@ -1,0 +1,223 @@
+//go:build tck
+
+package tck
+
+import (
+	"context"
+	"os"
+	"testing"
+	"time"
+
+	testbed "github.com/open-feature/flagd-testbed/v4"
+	flagd "github.com/open-feature/go-sdk-contrib/providers/flagd/pkg"
+	"github.com/open-feature/go-sdk-contrib/tools/tck"
+	"github.com/open-feature/go-sdk/openfeature"
+)
+
+// The OpenFeature Provider Conformance Suite, run against the flagd provider in
+// both of its resolver modes: RPC evaluates remotely over gRPC, in-process syncs
+// the ruleset and evaluates locally. They are separate suites because they are
+// separately conformant, and any difference between the two results is one an
+// application would see when it switches resolver.
+//
+// README.md has what each resolver claims and the results to read a red run
+// against.
+
+const (
+	// The testbed's Compose service running flagd and its launchpad.
+	backendService = "flagd"
+
+	// The container-internal ports the two resolvers connect to.
+	rpcPort       = 8013
+	inProcessPort = 8015
+
+	// A port on localhost that nothing listens on, for the
+	// initialisation-failure scenarios. Deliberately not a port on the stack:
+	// the stack must stay up for the whole suite, and simulated outages belong
+	// to the control API.
+	unavailablePort = 9999
+)
+
+// TestFlagdRPCConformance runs the suite against the RPC resolver.
+func TestFlagdRPCConformance(t *testing.T) {
+	runConformance(t, conformanceSuite{
+		name:         "flagd-rpc",
+		backendPort:  rpcPort,
+		resolver:     flagd.WithRPCResolver(),
+		extensionTag: "@rpc",
+
+		// README.md has the table.
+		capabilities: []tck.Capability{
+			tck.Events,
+			tck.Lifecycle,
+			tck.Reinitialization,
+			tck.Stale,
+			tck.ConfigurationChange,
+			tck.Object,
+			tck.NumericCoercion,
+			tck.Variants,
+			tck.DisabledFlags,
+			tck.Targeting,
+			tck.StandardReasons,
+			tck.UnavailableInit,
+			tck.StringTyping,
+			tck.FullyTypedValues,
+			tck.LargeIntegers,
+		},
+
+		// The RPC resolver asks flagd to resolve each flag, so it is ready as
+		// soon as the stream is up.
+		readyTimeout: 30 * time.Second,
+		deadlineMs:   1000,
+		gracePeriod:  10,
+	})
+}
+
+// TestFlagdInProcessConformance runs the suite against the in-process resolver.
+func TestFlagdInProcessConformance(t *testing.T) {
+	runConformance(t, conformanceSuite{
+		name:         "flagd-in-process",
+		backendPort:  inProcessPort,
+		resolver:     flagd.WithInProcessResolver(),
+		extensionTag: "@in-process",
+
+		// tck.Reinitialization is not claimed, measured rather than inferred:
+		// Shutdown leaves the service's ready flag set and its sync.Once guards
+		// used, so a second Init returns "provider initialization deadline
+		// exceeded".
+		capabilities: []tck.Capability{
+			tck.Events,
+			tck.Lifecycle,
+			tck.Stale,
+			tck.ConfigurationChange,
+			tck.Object,
+			tck.NumericCoercion,
+			tck.Variants,
+			tck.DisabledFlags,
+			tck.Targeting,
+			tck.StandardReasons,
+			tck.UnavailableInit,
+			tck.StringTyping,
+			tck.FullyTypedValues,
+			tck.LargeIntegers,
+		},
+
+		// In-process syncs the whole ruleset before reporting ready, so it
+		// needs longer than RPC to initialise.
+		readyTimeout: 60 * time.Second,
+		deadlineMs:   15000,
+
+		// The grace period has to outlast the outage in the @stale scenario.
+		// The resolver goes STALE immediately on connection loss and escalates
+		// to ERROR when this expires, so too short a value would turn a
+		// scenario about staleness into one about failure.
+		gracePeriod: 30,
+	})
+}
+
+// conformanceSuite is the per-resolver configuration: everything the two
+// suites differ in, and nothing else.
+type conformanceSuite struct {
+	name         string
+	backendPort  int
+	resolver     flagd.ProviderOption
+	extensionTag string
+	capabilities []tck.Capability
+	readyTimeout time.Duration
+	deadlineMs   int
+	gracePeriod  int
+}
+
+func runConformance(t *testing.T, suite conformanceSuite) {
+	if testing.Short() {
+		t.Skip("skipping e2e tests in short mode")
+	}
+
+	// The stack, the extension scenarios and the custom certificate come from
+	// the testbed's Go module, pinned in go.mod, and its Compose file defaults
+	// to the image of the same release. Not t.TempDir: the launchpad writes
+	// here as the container's root user, and a cleanup failure must not fail
+	// the suite.
+	dir, err := os.MkdirTemp("", "flagd-tck-*")
+	if err != nil {
+		t.Fatalf("creating the testbed directory: %v", err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	composeFile, err := testbed.Materialize(dir)
+	if err != nil {
+		t.Fatalf("writing the testbed assets: %v", err)
+	}
+	testbedDir = dir
+
+	tck.Run(t,
+		tck.WithName(suite.name),
+
+		tck.WithComposeFile(composeFile),
+		tck.WithBackendService(backendService),
+		tck.WithBackendPorts(suite.backendPort),
+		tck.WithAdditionalPorts(envoyService, envoyRoutingPort, envoyForbiddenPort),
+
+		// flagd-testbed's scenarios beyond the canonical set, each tagged with
+		// the resolvers it applies to.
+		tck.WithFeatures(testbed.TCKExtensions()),
+		tck.WithSteps(registerFlagdSteps),
+		tck.WithIncludeTags(suite.extensionTag),
+		// Both resolvers bucket with fractional v3, and @ext-config builds
+		// options with no provider at all.
+		tck.WithExcludeTags("@fractional-v2", "@ext-config"),
+
+		tck.WithProviderFromEndpoint(func(ctx context.Context, endpoint tck.BackendEndpoint) (openfeature.FeatureProvider, error) {
+			recordEndpoint(endpoint)
+			port, err := endpoint.Port(suite.backendPort)
+			if err != nil {
+				return nil, err
+			}
+			scenario, err := scenarioProviderOptions(optionsFrom(ctx), endpoint)
+			if err != nil {
+				return nil, err
+			}
+			return flagd.NewProvider(append([]flagd.ProviderOption{
+				suite.resolver,
+				flagd.WithHost(endpoint.Host()),
+				flagd.WithPort(uint16(port)),
+				flagd.WithDeadline(suite.deadlineMs),
+				flagd.WithRetryGracePeriod(suite.gracePeriod),
+				flagd.WithRetryBackoffMs(500),
+			}, scenario...)...)
+		}),
+
+		// Pointed at a closed port on localhost, never at the backend under
+		// test — that has to stay up, and simulated outages belong to the
+		// control API. The deadlines are deliberately short: the scenario
+		// asserts that failure is reported promptly, so a provider that took
+		// 30 seconds to give up would pass a test about eventual failure and
+		// fail the one that matters.
+		tck.WithUnavailableProvider(func(ctx context.Context) (openfeature.FeatureProvider, error) {
+			options := []flagd.ProviderOption{
+				suite.resolver,
+				flagd.WithHost("localhost"),
+				flagd.WithPort(unavailablePort),
+				flagd.WithDeadline(500),
+				flagd.WithRetryGracePeriod(1),
+				flagd.WithRetryBackoffMs(100),
+			}
+			if o := optionsFrom(ctx); o.forbidden || o.targetURI != "" || len(o.options) > 0 {
+				endpoint, err := recordedEndpoint()
+				if err != nil {
+					return nil, err
+				}
+				scenario, err := scenarioProviderOptions(o, endpoint)
+				if err != nil {
+					return nil, err
+				}
+				options = append(options, scenario...)
+			}
+			return flagd.NewProvider(options...)
+		}),
+
+		tck.WithCapabilities(suite.capabilities...),
+
+		tck.WithReadyTimeout(suite.readyTimeout),
+		tck.WithEventTimeout(15*time.Second),
+	)
+}
