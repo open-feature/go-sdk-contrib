@@ -18,6 +18,8 @@ func InitializeEventSteps(ctx *godog.ScenarioContext) {
 	// Specific event handlers that have custom logic
 	ctx.Step(`^the flag should be part of the event payload$`,
 		withStateNoArgs((*TestState).assertFlagInChangeEvent))
+	ctx.Step(`^the flag with key "([^"]*)" should not be part of the event payload$`,
+		withState1Arg((*TestState).assertFlagNotInChangeEvent))
 
 	// Generic wildcard event handler patterns - future-proof
 	ctx.Step(`^a (\w+) event handler$`,
@@ -73,6 +75,29 @@ func (s *TestState) assertFlagInChangeEvent(ctx context.Context) error {
 	}
 
 	// If no specific flags are listed, assume all flags are affected
+	return nil
+}
+
+// assertFlagNotInChangeEvent verifies that the given flag is absent from the change event payload
+func (s *TestState) assertFlagNotInChangeEvent(ctx context.Context, flagKey string) error {
+	if s.LastEvent == nil {
+		return fmt.Errorf("no event available to check")
+	}
+
+	if s.LastEvent.Type != "CONFIGURATION_CHANGE" {
+		return fmt.Errorf("last event was %s, not CONFIGURATION_CHANGE", s.LastEvent.Type)
+	}
+
+	// no listed flags means all flags changed
+	if s.LastEvent.Details.FlagChanges == nil {
+		return fmt.Errorf("change event payload lists no flags, so %s is implicitly included", flagKey)
+	}
+
+	for _, flagName := range s.LastEvent.Details.FlagChanges {
+		if flagName == flagKey {
+			return fmt.Errorf("flag %s found in change event payload", flagKey)
+		}
+	}
 	return nil
 }
 

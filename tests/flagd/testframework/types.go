@@ -41,6 +41,7 @@ type EvaluationResult struct {
 	Variant      string
 	ErrorCode    openfeature.ErrorCode
 	ErrorMessage string
+	FlagMetadata map[string]interface{}
 }
 
 // EventRecord tracks events for verification

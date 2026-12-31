@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"reflect"
+	"strconv"
 
 	"github.com/cucumber/godog"
 	"github.com/open-feature/go-sdk/openfeature"
@@ -21,8 +22,6 @@ func InitializeFlagSteps(ctx *godog.ScenarioContext) {
 		withState1Arg((*TestState).assertReason))
 	ctx.Step(`^the error-code should be "([^"]*)"$`,
 		withState1Arg((*TestState).assertErrorCode))
-	ctx.Step(`^the flag should be part of the event payload$`,
-		withStateNoArgs((*TestState).assertFlagInEventPayload))
 	ctx.Step(`^the flag was modified$`,
 		withStateNoArgs((*TestState).modifyFlag))
 	ctx.Step(`^the variant should be "([^"]*)"$`,
@@ -95,6 +94,7 @@ func (s *TestState) evaluateFlagWithDetails(ctx context.Context) error {
 				Variant:      boolDetails.Variant,
 				ErrorCode:    boolDetails.ErrorCode,
 				ErrorMessage: boolDetails.ErrorMessage,
+				FlagMetadata: boolDetails.FlagMetadata,
 			}
 		} else {
 			return fmt.Errorf("default value is not a boolean")
@@ -109,6 +109,7 @@ func (s *TestState) evaluateFlagWithDetails(ctx context.Context) error {
 				Variant:      strDetails.Variant,
 				ErrorCode:    strDetails.ErrorCode,
 				ErrorMessage: strDetails.ErrorMessage,
+				FlagMetadata: strDetails.FlagMetadata,
 			}
 		} else {
 			return fmt.Errorf("default value is not a string")
@@ -124,6 +125,7 @@ func (s *TestState) evaluateFlagWithDetails(ctx context.Context) error {
 				Variant:      intDetails.Variant,
 				ErrorCode:    intDetails.ErrorCode,
 				ErrorMessage: intDetails.ErrorMessage,
+				FlagMetadata: intDetails.FlagMetadata,
 			}
 		} else {
 			return fmt.Errorf("default value is not an integer")
@@ -138,6 +140,7 @@ func (s *TestState) evaluateFlagWithDetails(ctx context.Context) error {
 				Variant:      floatDetails.Variant,
 				ErrorCode:    floatDetails.ErrorCode,
 				ErrorMessage: floatDetails.ErrorMessage,
+				FlagMetadata: floatDetails.FlagMetadata,
 			}
 		} else {
 			return fmt.Errorf("default value is not a float")
@@ -152,6 +155,7 @@ func (s *TestState) evaluateFlagWithDetails(ctx context.Context) error {
 				Variant:      objDetails.Variant,
 				ErrorCode:    objDetails.ErrorCode,
 				ErrorMessage: objDetails.ErrorMessage,
+				FlagMetadata: objDetails.FlagMetadata,
 			}
 		} else {
 			return fmt.Errorf("default value is not an object")
@@ -227,12 +231,6 @@ func (s *TestState) assertErrorCode(ctx context.Context, expectedCode string) er
 	return nil
 }
 
-// assertFlagInEventPayload checks that the current flag is in the latest change event
-func (s *TestState) assertFlagInEventPayload(ctx context.Context) error {
-	// Use the improved channel-based implementation from event_steps.go
-	return s.assertFlagInChangeEvent(ctx)
-}
-
 // modifyFlag modifies the current flag (typically by calling testbed API)
 func (s *TestState) modifyFlag(ctx context.Context) error {
 	if s.Container == nil {
@@ -258,6 +256,7 @@ func (s *TestState) evaluateBooleanFlag(flagKey string, defaultValue bool, evalC
 		Variant:      details.Variant,
 		ErrorCode:    details.ErrorCode,
 		ErrorMessage: details.ErrorMessage,
+		FlagMetadata: details.FlagMetadata,
 	}
 
 	if err != nil {
@@ -281,6 +280,7 @@ func (s *TestState) evaluateStringFlag(flagKey string, defaultValue string, eval
 		Variant:      details.Variant,
 		ErrorCode:    details.ErrorCode,
 		ErrorMessage: details.ErrorMessage,
+		FlagMetadata: details.FlagMetadata,
 	}
 
 	if err != nil {
@@ -304,6 +304,7 @@ func (s *TestState) evaluateIntegerFlag(flagKey string, defaultValue int, evalCt
 		Variant:      details.Variant,
 		ErrorCode:    details.ErrorCode,
 		ErrorMessage: details.ErrorMessage,
+		FlagMetadata: details.FlagMetadata,
 	}
 
 	if err != nil {
@@ -327,6 +328,7 @@ func (s *TestState) evaluateFloatFlag(flagKey string, defaultValue float64, eval
 		Variant:      details.Variant,
 		ErrorCode:    details.ErrorCode,
 		ErrorMessage: details.ErrorMessage,
+		FlagMetadata: details.FlagMetadata,
 	}
 
 	if err != nil {
@@ -359,7 +361,10 @@ func (s *TestState) assertComplexValue(ctx context.Context, key1 string, key2 st
 
 // assertResolvedMetadataIsEmpty checks if resolved metadata is empty
 func (s *TestState) assertResolvedMetadataIsEmpty(ctx context.Context) error {
-	return fmt.Errorf("UNIMPLEMENTED: assertResolvedMetadataIsEmpty")
+	if len(s.LastEvaluation.FlagMetadata) != 0 {
+		return fmt.Errorf("expected empty metadata, got %v", s.LastEvaluation.FlagMetadata)
+	}
+	return nil
 }
 
 // assertResolvedMetadataContains checks if resolved metadata contains specific values
@@ -368,14 +373,8 @@ func (s *TestState) assertResolvedMetadataContains(ctx context.Context, table *g
 		return fmt.Errorf("table must have at least header row and one data row")
 	}
 
-	header := table.Rows[0]
-	if len(header.Cells) < 3 {
-		return fmt.Errorf("table must have at least 3 columns: key, type, value")
-	}
-
-	// Find column indices
-	var keyCol, typeCol, valueCol int = -1, -1, -1
-	for i, cell := range header.Cells {
+	keyCol, typeCol, valueCol := -1, -1, -1
+	for i, cell := range table.Rows[0].Cells {
 		switch cell.Value {
 		case "key":
 			keyCol = i
@@ -385,23 +384,59 @@ func (s *TestState) assertResolvedMetadataContains(ctx context.Context, table *g
 			valueCol = i
 		}
 	}
-
 	if keyCol == -1 || typeCol == -1 || valueCol == -1 {
-		return fmt.Errorf("table must have columns named 'key', 'type', and 'value'")
+		return fmt.Errorf("table must have columns named 'key', 'metadata_type', and 'value'")
 	}
 
-	// Process data rows
 	for _, row := range table.Rows[1:] {
-		if len(row.Cells) <= keyCol || len(row.Cells) <= typeCol || len(row.Cells) <= valueCol {
-			return fmt.Errorf("table row has insufficient columns")
-		}
-
 		key := row.Cells[keyCol].Value
 		valueType := row.Cells[typeCol].Value
-		value := row.Cells[valueCol].Value
+		raw := row.Cells[valueCol].Value
 
-		fmt.Printf("UNIMPLEMENTED, but those would be the values key=%s, type=%s, value=%s\n", key, valueType, value)
+		actual, ok := s.LastEvaluation.FlagMetadata[key]
+		if !ok {
+			return fmt.Errorf("metadata key %q not found in %v", key, s.LastEvaluation.FlagMetadata)
+		}
+
+		var expected interface{}
+		var err error
+		switch valueType {
+		case "String":
+			expected = raw
+		case "Boolean":
+			expected, err = strconv.ParseBool(raw)
+		case "Integer", "Float":
+			expected, err = strconv.ParseFloat(raw, 64)
+		default:
+			return fmt.Errorf("unsupported metadata type %q", valueType)
+		}
+		if err != nil {
+			return fmt.Errorf("invalid %s value %q: %w", valueType, raw, err)
+		}
+
+		if !metadataValueEquals(expected, actual) {
+			return fmt.Errorf("metadata %q: expected %v (%T), got %v (%T)", key, expected, expected, actual, actual)
+		}
 	}
 
-	return fmt.Errorf("UNIMPLEMENTED: assertResolvedMetadataContains with table data")
+	return nil
+}
+
+func metadataValueEquals(expected, actual interface{}) bool {
+	if e, ok := expected.(float64); ok {
+		switch a := actual.(type) {
+		case float64:
+			return a == e
+		case float32:
+			return float64(a) == e
+		case int:
+			return float64(a) == e
+		case int32:
+			return float64(a) == e
+		case int64:
+			return float64(a) == e
+		}
+		return false
+	}
+	return expected == actual
 }

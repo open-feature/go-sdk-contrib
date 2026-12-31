@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.3.0](https://github.com/open-feature/go-sdk-contrib/compare/providers/go-feature-flag/v1.2.0...providers/go-feature-flag/v1.3.0) (2026-12-13)
+
+
+### 🐛 Bug Fixes
+
+* **go-feature-flag:** emit ProviderReady when in-process recovers from stale with a changed config ([#1111](https://github.com/open-feature/go-sdk-contrib/issues/1111)) ([cc90d85](https://github.com/open-feature/go-sdk-contrib/commit/cc90d85cc689cf50fdd76dd08acfe952973bf3c2))
+
+
+### ✨ New Features
+
+* **go-feature-flag:** Bump in-process evaluation module to v0.8.4 ([#1167](https://github.com/open-feature/go-sdk-contrib/issues/1167)) ([588bec6](https://github.com/open-feature/go-sdk-contrib/commit/588bec66755b964099cb87015017ed0eb9870c02))
+
 ## [1.2.0](https://github.com/open-feature/go-sdk-contrib/compare/providers/go-feature-flag/v1.1.3...providers/go-feature-flag/v1.2.0) (2026-11-17)
 
 

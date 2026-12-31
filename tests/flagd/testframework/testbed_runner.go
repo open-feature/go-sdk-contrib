@@ -26,6 +26,7 @@ type TestbedRunner struct {
 	debugHelper   *DebugHelper
 	Tag           string
 	Image         string
+	strict        bool
 }
 
 // TestbedConfig holds configuration for testbed runner
@@ -37,6 +38,8 @@ type TestbedConfig struct {
 	ExtraOptions  []flagd.ProviderOption
 	Tag           string
 	Image         string
+	// Strict fails the run on undefined or pending steps
+	Strict bool
 }
 
 // NewTestbedRunner creates a new testbed-based test runner
@@ -64,6 +67,7 @@ func NewTestbedRunner(config TestbedConfig) *TestbedRunner {
 		testbedDir:    testbedDir,
 		Tag:           config.Tag,
 		Image:         config.Image,
+		strict:        config.Strict,
 	}
 
 	// Initialize debugging helper (will be set after container setup)
@@ -181,6 +185,7 @@ func (tr *TestbedRunner) RunGherkinTestsWithSubtests(t *testing.T, featurePaths 
 		TestingT:       t, // This is the key! Creates individual Go subtests for each scenario
 		Concurrency:    1,
 		DefaultContext: ctx,
+		Strict:         tr.strict,
 	}
 
 	// Create test suite
