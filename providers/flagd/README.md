@@ -223,6 +223,9 @@ The flagd provider currently support following flag evaluation metadata,
 | `scope`      | string | "selector" set for the associated source in flagd   |
 | `providerID` | string | "providerID" set for the associated source in flagd |
 
+A whole number that fits an `int64` is an `int64` in flag and flag set metadata, read with `GetInt`;
+other numbers are `float64`, read with `GetFloat`.
+
 ## Selector Handling
 
 When using the in-process resolver with a gRPC sync source, the provider supports filtering flag configurations using a selector. The selector can be configured using the `WithSelector` option or the `FLAGD_SOURCE_SELECTOR` environment variable.

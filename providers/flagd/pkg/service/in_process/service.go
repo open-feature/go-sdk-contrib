@@ -19,6 +19,7 @@ import (
 	"github.com/open-feature/flagd/core/pkg/sync/file"
 	"github.com/open-feature/flagd/core/pkg/sync/grpc"
 	"github.com/open-feature/flagd/core/pkg/sync/grpc/credentials"
+	"github.com/open-feature/go-sdk-contrib/providers/flagd/internal/flagdmeta"
 	of "github.com/open-feature/go-sdk/openfeature"
 )
 
@@ -481,8 +482,10 @@ func (i *InProcess) EventChannel() <-chan of.Event {
 	return i.events
 }
 
-// appendMetadata adds service metadata to evaluation metadata
+// appendMetadata adds service metadata to evaluation metadata, which the
+// evaluator builds anew for each call, and makes its whole numbers int64.
 func (i *InProcess) appendMetadata(evalMetadata model.Metadata) {
+	flagdmeta.WholeNumbers(evalMetadata)
 	for k, v := range i.serviceMetadata {
 		evalMetadata[k] = v
 	}
