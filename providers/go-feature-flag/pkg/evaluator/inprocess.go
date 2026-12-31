@@ -164,14 +164,11 @@ func (i *InProcess) handleRefreshResult(status configurationRefreshStatus, err e
 		return
 	}
 
-	wasStale := i.clearStale()
-	switch status {
-	case configurationRefreshChanged:
+	if i.clearStale() {
+		i.emitEvent(openfeature.ProviderReady, "Configuration refresh recovered")
+	}
+	if status == configurationRefreshChanged {
 		i.emitEvent(openfeature.ProviderConfigChange, "Configuration has changed")
-	case configurationRefreshNotModified:
-		if wasStale {
-			i.emitEvent(openfeature.ProviderReady, "Configuration refresh recovered")
-		}
 	}
 }
 
@@ -288,4 +285,12 @@ func toResolutionError(errorCode flag.ErrorCode, msg string) openfeature.Resolut
 	default:
 		return openfeature.NewGeneralResolutionError(msg)
 	}
+}
+
+// IsFlagTrackable reports the flag's trackEvents setting; unknown flags are trackable so their errors stay visible.
+func (i *InProcess) IsFlagTrackable(flagName string) bool {
+	i.mu.RLock()
+	f, ok := i.flagConfig[flagName]
+	i.mu.RUnlock()
+	return !ok || f.IsTrackEvents()
 }

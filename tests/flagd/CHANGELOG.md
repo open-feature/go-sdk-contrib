@@ -1,5 +1,55 @@
 # Changelog
 
+## [2.4.0](https://github.com/open-feature/go-sdk-contrib/compare/tests/flagd/v2.3.0...tests/flagd/v2.4.0) (2026-12-30)
+
+
+### ✨ New Features
+
+* bucket on any context type; (fractional re-assignment) ([#932](https://github.com/open-feature/go-sdk-contrib/issues/932)) ([4eda95c](https://github.com/open-feature/go-sdk-contrib/commit/4eda95caf7372f21c468cf121e19057ce5123317))
+* **flagd:** add new context enrichment approach for in-process provider ([#730](https://github.com/open-feature/go-sdk-contrib/issues/730)) ([fa4217b](https://github.com/open-feature/go-sdk-contrib/commit/fa4217b185b745eb9f4b59f76e0aab1b46616c9a))
+* **flagd:** support the resolve operator ([#1181](https://github.com/open-feature/go-sdk-contrib/issues/1181)) ([f82fdbf](https://github.com/open-feature/go-sdk-contrib/commit/f82fdbfc89b0139ca1606f5fd6ac0646fea3a9db))
+* **tests/flagd:** add strict mode; fix event and metadata steps ([#1192](https://github.com/open-feature/go-sdk-contrib/issues/1192)) ([1e1e07d](https://github.com/open-feature/go-sdk-contrib/commit/1e1e07db6a3bc8793cd90d17fe446da0dda9f191))
+
+## [2.3.0](https://github.com/open-feature/go-sdk-contrib/compare/tests/flagd/v2.2.0...tests/flagd/v2.3.0) (2026-09-23)
+
+
+### 🐛 Bug Fixes
+
+* **tests/flagd:** check the envoy service lookup before using it ([#960](https://github.com/open-feature/go-sdk-contrib/issues/960)) ([5048378](https://github.com/open-feature/go-sdk-contrib/commit/5048378964d02e234e8a15fae951e1120a537760))
+
+
+### ✨ New Features
+
+* **flagd:** add missing options, use gRPC on wire ([#949](https://github.com/open-feature/go-sdk-contrib/issues/949)) ([0ff787c](https://github.com/open-feature/go-sdk-contrib/commit/0ff787c97726670604e92160aa0b913a86981b92))
+
+## [2.2.0](https://github.com/open-feature/go-sdk-contrib/compare/tests/flagd/v2.1.0...tests/flagd/v2.2.0) (2026-09-11)
+
+
+### ⚠ BREAKING CHANGES
+
+* remove "null" -> nil conversion ([#958](https://github.com/open-feature/go-sdk-contrib/issues/958))
+
+### 🐛 Bug Fixes
+
+* remove "null" -&gt; nil conversion ([#958](https://github.com/open-feature/go-sdk-contrib/issues/958)) ([97bfc96](https://github.com/open-feature/go-sdk-contrib/commit/97bfc9657e02dbe8548fe79f64d681ebe6bcf7f2))
+* **security:** update module github.com/moby/buildkit to v0.31.1 [security] ([#945](https://github.com/open-feature/go-sdk-contrib/issues/945)) ([8d275ab](https://github.com/open-feature/go-sdk-contrib/commit/8d275abcb77d512168a1a6b328d7a45ab2aef806))
+
+## [2.1.0](https://github.com/open-feature/go-sdk-contrib/compare/tests/flagd/v2.0.2...tests/flagd/v2.1.0) (2026-07-22)
+
+
+### ⚠ BREAKING CHANGES
+
+* DISABLED is a successful evaluation (still defaults) ([#896](https://github.com/open-feature/go-sdk-contrib/issues/896))
+
+### 🐛 Bug Fixes
+
+* core lib update for various custom operator conformance fixes ([#874](https://github.com/open-feature/go-sdk-contrib/issues/874)) ([df6230b](https://github.com/open-feature/go-sdk-contrib/commit/df6230b72b4a99a03929189cdab4c61641fc9e78))
+
+
+### ✨ New Features
+
+* DISABLED is a successful evaluation (still defaults) ([#896](https://github.com/open-feature/go-sdk-contrib/issues/896)) ([f1d251a](https://github.com/open-feature/go-sdk-contrib/commit/f1d251ae6618cbb35e9033639781cc9ac99aaa73))
+
 ## [2.0.2](https://github.com/open-feature/go-sdk-contrib/compare/tests/flagd/v2.0.1...tests/flagd/v2.0.2) (2026-03-19)
 
 

@@ -2,8 +2,11 @@ on:
   push:
     branches:
       - main
+concurrency:
+  group: release-please-${{ github.ref }}
+  cancel-in-progress: false
 env:
-  GO_VERSION: '1.25.8'
+  GO_VERSION: "1.26.0"
 name: Run Release Please
 jobs:
   release-please:
@@ -12,10 +15,7 @@ jobs:
       - uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5
         id: release
         with:
-          command: manifest
-          token: ${{secrets.GITHUB_TOKEN}}
-          default-branch: main
-          signoff: "OpenFeature Bot <109696520+openfeaturebot@users.noreply.github.com>"
+          token: ${{secrets.RELEASE_PLEASE_ACTION_TOKEN}}
     outputs:
       all: ${{ toJSON(steps.release.outputs) }}
       releases_created: ${{ steps.release.outputs.releases_created }}
@@ -23,7 +23,7 @@ jobs:
   artifacts:
     needs: release-please
     runs-on: ubuntu-latest
-    if: ${{ needs.release-please.outputs.releases_created }}
+    if: ${{ fromJSON(needs.release-please.outputs.releases_created || false) }}
     strategy:
       matrix:
         release: ${{ fromJSON(needs.release-please.outputs.paths_released) }}
@@ -31,9 +31,9 @@ jobs:
       TAG: ${{ fromJSON(needs.release-please.outputs.all)[format('{0}--tag_name', matrix.release)] }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Set up Go
-        uses: actions/setup-go@4a3601121dd01d1626a1e23e37211e3254c1c06c # v6
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: ${{ env.GO_VERSION }}
       # Create SBOM

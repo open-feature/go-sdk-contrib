@@ -85,7 +85,7 @@ provider, err := flagd.NewProvider(
 openfeature.SetProvider(provider)
 ```
 
-The provider will attempt to detect file changes, but this is a best-effort attempt as file system events differ between operating systems.
+The provider polls the file for changes every 5 seconds by default; use `flagd.WithOfflinePollMs` (or `FLAGD_OFFLINE_POLL_MS`) to change the interval.
 This mode is useful for local development, tests and offline applications.
 
 ## Configuration options
@@ -103,8 +103,12 @@ Configuration can be provided as constructor options or as environment variables
 | WithLRUCache<br/>WithBasicInMemoryCache<br/>WithoutCache | FLAGD_CACHE                    | string (lru, mem, disabled) | lru       | rpc                 |
 | WithEventStreamConnectionMaxAttempts                     | FLAGD_MAX_EVENT_STREAM_RETRIES | int                         | 5         | rpc                 |
 | WithOfflineFilePath                                      | FLAGD_OFFLINE_FLAG_SOURCE_PATH | string                      | ""        | file                |
+| WithOfflinePollMs                                        | FLAGD_OFFLINE_POLL_MS          | int                         | 5000      | file                |
 | WithProviderID                                           | FLAGD_SOURCE_PROVIDER_ID       | string                      | ""        | in-process          |
-| WithSelector                                             | FLAGD_SOURCE_SELECTOR          | string                      | ""        | in-process          | 
+| WithSelector                                             | FLAGD_SOURCE_SELECTOR          | string                      | ""        | in-process          |
+| WithStreamDeadline                                       | FLAGD_STREAM_DEADLINE_MS       | int                         | 600000    | rpc & in-process    |
+| WithKeepAliveTime                                        | FLAGD_KEEP_ALIVE_TIME_MS       | long                        | 0         | rpc & in-process    |
+| WithContextEnricher                                      | -                              | function                    | identity  | in-process          |
 
 > **Note:** For the in-process resolver, `FLAGD_SYNC_PORT` takes priority over `FLAGD_PORT`. The `FLAGD_PORT` environment variable is still supported for backwards compatibility. 
 
@@ -169,6 +173,34 @@ provider, err := flagd.NewProvider(
 )
 openfeature.SetProvider(provider)
 ```
+
+### Context enrichment
+
+In in-process mode flagd sends a `sync-context` (also referred to as sync-metadata) alongside the flag configuration.
+The provider registers a hook that mixes this data into every flag evaluation, so targeting rules can use values that
+are configured in flagd rather than supplied by the application.
+
+The `WithContextEnricher` option controls how the raw sync-context is turned into an evaluation context.
+It runs once per received sync payload - not once per evaluation - and by default uses the payload in its entirety.
+
+```go
+provider, err := flagd.NewProvider(
+        flagd.WithInProcessResolver(),
+        flagd.WithContextEnricher(func(syncContext map[string]any) *openfeature.EvaluationContext {
+            // only forward the fields the application cares about
+            evaluationContext := openfeature.NewTargetlessEvaluationContext(map[string]any{
+                "scope": syncContext["scope"],
+            })
+
+            return &evaluationContext
+        }),
+)
+openfeature.SetProvider(provider)
+```
+
+Values coming from the sync-context take precedence over values of the same name in the evaluation context supplied by
+the application, matching the hook precedence defined by the OpenFeature specification.
+Before the first sync payload arrives, and for the rpc and file resolvers, the evaluation context is left untouched.
 
 ## Supported Events
 

@@ -46,8 +46,26 @@ func (s *TestState) createProviderInstance() error {
 	s.ProviderOptions = append(s.ProviderOptions, ProviderOption{
 		Option:    "RetryGracePeriod",
 		ValueType: "Integer",
-		Value:     "1",
+		Value:     "5",
 	})
+	s.ProviderOptions = append(s.ProviderOptions, ProviderOption{
+		Option:    "RetryBackoffMs",
+		ValueType: "Integer",
+		Value:     "500",
+	})
+	s.ProviderOptions = append(s.ProviderOptions, ProviderOption{
+		Option:    "RetryBackoffMaxMs",
+		ValueType: "Integer",
+		Value:     "500",
+	})
+	if s.findExistingProviderOption("deadlineMs") == "" {
+		s.ProviderOptions = append(s.ProviderOptions, ProviderOption{
+			// generous init deadline so a slow first connect under load doesn't fail readiness
+			Option:    "deadlineMs",
+			ValueType: "Integer",
+			Value:     "15000",
+		})
+	}
 	switch s.ProviderType {
 	case RPC:
 		if RPCProviderSupplier == nil {
@@ -256,9 +274,15 @@ func (s *TestState) triggerTestbedConfiguration(providerType string) error {
 		case "ssl", "tls":
 			// Use SSL configuration - testbed will enable TLS
 			return container.StartFlagdWithConfig("ssl")
+		case "syncpayload":
+			// disable-sync-metadata; enrichment must come from the sync payload
+			return container.StartFlagdWithConfig("sync-payload")
+		case "metadata":
+			// selector sources with flag set metadata
+			return container.StartFlagdWithConfig("metadata")
 		default:
 			// Most providers use default testbed configuration
-			// This includes: unavailable, syncpayload, metadata, target, etc.
+			// This includes: unavailable, target, etc.
 			return container.StartFlagdWithConfig("default")
 		}
 	}

@@ -109,6 +109,31 @@ func TestBooleanEvaluation(t *testing.T) {
 			isCached: false,
 		},
 		{
+			name: "code default - nil value returns defaultValue with custom reason",
+			getCache: func() *cache.Service {
+				return cache.NewCacheService(cache.DisabledValue, 10, log)
+			},
+			getMockClient: func() schemaConnectV2.ServiceClient {
+				return &MockClient{
+					booleanResponse: v2.ResolveBooleanResponse{
+						Value:    nil,
+						Reason:   "OFF_BY_POLICY",
+						Variant:  nil,
+						Metadata: metadataStruct,
+					},
+				}
+			},
+			expectResponse: of.BoolResolutionDetail{
+				Value: defaultValue,
+				ProviderResolutionDetail: of.ProviderResolutionDetail{
+					Reason:       of.Reason("OFF_BY_POLICY"),
+					Variant:      "",
+					FlagMetadata: metadata,
+				},
+			},
+			isCached: false,
+		},
+		{
 			name: "cached flags are served with cache reason",
 			getCache: func() *cache.Service {
 				cacheService := cache.NewCacheService(cache.InMemValue, 10, log)

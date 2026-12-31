@@ -1,5 +1,104 @@
 # Changelog
 
+## [0.8.2](https://github.com/open-feature/go-sdk-contrib/compare/providers/flagd/v0.8.1...providers/flagd/v0.8.2) (2026-12-24)
+
+
+### `resolve` targeting operator
+
+This release adds support for `resolve`, a terminal targeting operator: wherever a rule would return a variant name, it can return `resolve` instead, ending evaluation with that variant plus a custom reason and metadata ([ADR](https://github.com/open-feature/flagd/blob/main/docs/architecture-decisions/targeting-variant-metadata.md)).
+
+Currently every rule-driven result reports `TARGETING_MATCH`, so consumers can't tell which branch of a rule fired, or why. With `resolve`, each branch can say so, e.g. reason `BETA_TESTER` with `details: "internal beta list"`.
+
+> [!IMPORTANT]
+> Upgrade flagd and all in-process providers before using `resolve` in flag configurations. Older versions don't support it, and fail to evaluate flags that use it.
+
+See [flagd/#2090](https://github.com/open-feature/flagd/issues/2090) for the supported versions.
+
+### 🐛 Bug Fixes
+
+* **flagd:** return from in-process Init when Shutdown cancels it ([#1131](https://github.com/open-feature/go-sdk-contrib/issues/1131)) ([8844c7f](https://github.com/open-feature/go-sdk-contrib/commit/8844c7fe476f776c84d773d8868e440fca1f6ef6))
+* **security:** update module github.com/containerd/containerd/v2 to v2.2.10 [security] ([#1098](https://github.com/open-feature/go-sdk-contrib/issues/1098)) ([a904ce2](https://github.com/open-feature/go-sdk-contrib/commit/a904ce28a9e829c8d27f7d464eb8e733dd350c72))
+* **security:** update module github.com/klauspost/compress to v1.20.2 [security] ([#1162](https://github.com/open-feature/go-sdk-contrib/issues/1162)) ([d705c34](https://github.com/open-feature/go-sdk-contrib/commit/d705c344708f2fd4c0358e358068e5807013ae17))
+
+
+### ✨ New Features
+
+* **flagd:** support the resolve operator ([#1181](https://github.com/open-feature/go-sdk-contrib/issues/1181)) ([f82fdbf](https://github.com/open-feature/go-sdk-contrib/commit/f82fdbfc89b0139ca1606f5fd6ac0646fea3a9db))
+
+## [0.8.1](https://github.com/open-feature/go-sdk-contrib/compare/providers/flagd/v0.8.0...providers/flagd/v0.8.1) (2026-11-17)
+
+
+### 🐛 Bug Fixes
+
+* **flagd:** start event handling when Init fails ([#1054](https://github.com/open-feature/go-sdk-contrib/issues/1054)) ([1cc11b3](https://github.com/open-feature/go-sdk-contrib/commit/1cc11b39b741529973e10a301cef91e31d9b75d3))
+* **security:** update flagd-core to v0.19.3 (GHSA-mw4w-7w23-cg45) ([#1095](https://github.com/open-feature/go-sdk-contrib/issues/1095)) ([44cfc1d](https://github.com/open-feature/go-sdk-contrib/commit/44cfc1debaa7ab7a617f1ce3043af6389e399d3c))
+
+## [0.8.0](https://github.com/open-feature/go-sdk-contrib/compare/providers/flagd/v0.7.1...providers/flagd/v0.8.0) (2026-10-15)
+
+
+### ⚠ BREAKING CHANGES
+
+* bucket on any context type; (fractional re-assignment) ([#932](https://github.com/open-feature/go-sdk-contrib/issues/932))
+
+### ✨ New Features
+
+* bucket on any context type; (fractional re-assignment) ([#932](https://github.com/open-feature/go-sdk-contrib/issues/932)) ([4eda95c](https://github.com/open-feature/go-sdk-contrib/commit/4eda95caf7372f21c468cf121e19057ce5123317))
+
+## [0.7.1](https://github.com/open-feature/go-sdk-contrib/compare/providers/flagd/v0.7.0...providers/flagd/v0.7.1) (2026-09-29)
+
+
+### 🐛 Bug Fixes
+
+* **security:** update module github.com/containerd/containerd/v2 to v2.2.9 [security] ([#1014](https://github.com/open-feature/go-sdk-contrib/issues/1014)) ([e90256c](https://github.com/open-feature/go-sdk-contrib/commit/e90256cf535c005b069c50b93bbf6562f881e4fe))
+
+
+### ✨ New Features
+
+* **flagd:** add new context enrichment approach for in-process provider ([#730](https://github.com/open-feature/go-sdk-contrib/issues/730)) ([fa4217b](https://github.com/open-feature/go-sdk-contrib/commit/fa4217b185b745eb9f4b59f76e0aab1b46616c9a))
+
+## [0.7.0](https://github.com/open-feature/go-sdk-contrib/compare/providers/flagd/v0.6.0...providers/flagd/v0.7.0) (2026-09-22)
+
+
+### ⚠ BREAKING CHANGES
+
+* **flagd:** add missing options, use gRPC on wire ([#949](https://github.com/open-feature/go-sdk-contrib/issues/949))
+
+### 🐛 Bug Fixes
+
+* **flagd:** resolve data race in InProcess service ([#903](https://github.com/open-feature/go-sdk-contrib/issues/903)) ([e277fa8](https://github.com/open-feature/go-sdk-contrib/commit/e277fa8f6dc5b8e2e311139ffa302a9bebb106fa))
+* **security:** update module github.com/containerd/containerd/v2 to v2.2.5 [security] ([#905](https://github.com/open-feature/go-sdk-contrib/issues/905)) ([d09a6ab](https://github.com/open-feature/go-sdk-contrib/commit/d09a6ab662a6910811f7ba623c0a5ae3578287d9))
+* **security:** update module github.com/moby/buildkit to v0.31.1 [security] ([#945](https://github.com/open-feature/go-sdk-contrib/issues/945)) ([8d275ab](https://github.com/open-feature/go-sdk-contrib/commit/8d275abcb77d512168a1a6b328d7a45ab2aef806))
+* **security:** update module github.com/moby/go-archive to v0.3.0 [security] ([#937](https://github.com/open-feature/go-sdk-contrib/issues/937)) ([7cbb8dc](https://github.com/open-feature/go-sdk-contrib/commit/7cbb8dcf69e367b079b385f7f7cecfc6b2e444fe))
+* **security:** update module github.com/sigstore/sigstore-go to v1.2.1 [security] ([#934](https://github.com/open-feature/go-sdk-contrib/issues/934)) ([c7950e8](https://github.com/open-feature/go-sdk-contrib/commit/c7950e8356b3c6a918a4acd26b789b0b69955177))
+* **security:** update module google.golang.org/grpc to v1.83.1 [security] ([#947](https://github.com/open-feature/go-sdk-contrib/issues/947)) ([1d8ae55](https://github.com/open-feature/go-sdk-contrib/commit/1d8ae553d58427a70a495581ec17a3957e31d980))
+* **security:** update module google.golang.org/grpc to v1.83.1 [security] ([#948](https://github.com/open-feature/go-sdk-contrib/issues/948)) ([adcb1b7](https://github.com/open-feature/go-sdk-contrib/commit/adcb1b760f1ad4d279a345857b43c8f90e4715a4))
+* **security:** update module google.golang.org/grpc to v1.83.2 [security] ([#954](https://github.com/open-feature/go-sdk-contrib/issues/954)) ([a72e8dc](https://github.com/open-feature/go-sdk-contrib/commit/a72e8dc5bbdc290eb70261d88ec74f6bcf509f7b))
+* **security:** update vulnerability-updates [security] ([#921](https://github.com/open-feature/go-sdk-contrib/issues/921)) ([cde1d5b](https://github.com/open-feature/go-sdk-contrib/commit/cde1d5bd74c83b7d9ec3c50eecf5bd8bfea48ce9))
+* **security:** update vulnerability-updates [security] ([#955](https://github.com/open-feature/go-sdk-contrib/issues/955)) ([392c2c5](https://github.com/open-feature/go-sdk-contrib/commit/392c2c5330b528fa5c608f8904f51d6589c5eadf))
+* **security:** update vulnerability-updates to v1.45.0 [security] ([#975](https://github.com/open-feature/go-sdk-contrib/issues/975)) ([754f3ac](https://github.com/open-feature/go-sdk-contrib/commit/754f3ac5aa1c4a58d6e95110b856d1f637674d83))
+
+
+### ✨ New Features
+
+* **flagd:** add missing options, use gRPC on wire ([#949](https://github.com/open-feature/go-sdk-contrib/issues/949)) ([0ff787c](https://github.com/open-feature/go-sdk-contrib/commit/0ff787c97726670604e92160aa0b913a86981b92))
+
+## [0.6.0](https://github.com/open-feature/go-sdk-contrib/compare/providers/flagd/v0.5.1...providers/flagd/v0.6.0) (2026-06-02)
+
+
+### ⚠ BREAKING CHANGES
+
+* DISABLED is a successful evaluation (still defaults) ([#896](https://github.com/open-feature/go-sdk-contrib/issues/896))
+
+### 🐛 Bug Fixes
+
+* **security:** update vulnerability-updates [security] ([#865](https://github.com/open-feature/go-sdk-contrib/issues/865)) ([9f0e819](https://github.com/open-feature/go-sdk-contrib/commit/9f0e819d2792297f70bfadabcd95ffe8ae510ab7))
+
+
+### ✨ New Features
+
+* DISABLED is a successful evaluation (still defaults) ([#896](https://github.com/open-feature/go-sdk-contrib/issues/896)) ([f1d251a](https://github.com/open-feature/go-sdk-contrib/commit/f1d251ae6618cbb35e9033639781cc9ac99aaa73))
+* make use of flagd-selector header in RPC mode ([#895](https://github.com/open-feature/go-sdk-contrib/issues/895)) ([c513aa1](https://github.com/open-feature/go-sdk-contrib/commit/c513aa16315dbf870cbe71ecbe5f6c44f1e1b970))
+
 ## [0.5.1](https://github.com/open-feature/go-sdk-contrib/compare/providers/flagd/v0.5.0...providers/flagd/v0.5.1) (2026-05-01)
 
 

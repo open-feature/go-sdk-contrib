@@ -15,6 +15,7 @@ import (
 	"github.com/open-feature/go-sdk/openfeature"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/thomaspoignant/go-feature-flag/modules/core/flag"
 )
 
 const initialConfiguration = `{
@@ -115,7 +116,7 @@ func TestInProcess_PollFailureEmitsStaleAndReadyAfterNotModifiedRecovery(t *test
 	assert.Equal(t, "Configuration refresh recovered", readyEvent.Message)
 }
 
-func TestInProcess_PollFailureEmitsConfigChangeAfterChangedRecovery(t *testing.T) {
+func TestInProcess_PollFailureEmitsReadyThenConfigChangeAfterChangedRecovery(t *testing.T) {
 	events := make(chan openfeature.Event, 8)
 	transport := &sequencedRoundTripper{
 		responses: []roundTripResponse{
@@ -133,10 +134,11 @@ func TestInProcess_PollFailureEmitsConfigChangeAfterChangedRecovery(t *testing.T
 
 	require.Equal(t, openfeature.ProviderConfigChange, requireEvent(t, events, time.Second).EventType)
 	require.Equal(t, openfeature.ProviderStale, requireEvent(t, events, time.Second).EventType)
+	require.Equal(t, openfeature.ProviderReady, requireEvent(t, events, time.Second).EventType)
 
-	recoveryEvent := requireEvent(t, events, time.Second)
-	require.Equal(t, openfeature.ProviderConfigChange, recoveryEvent.EventType)
-	assert.Equal(t, "Configuration has changed", recoveryEvent.Message)
+	changeEvent := requireEvent(t, events, time.Second)
+	require.Equal(t, openfeature.ProviderConfigChange, changeEvent.EventType)
+	assert.Equal(t, "Configuration has changed", changeEvent.Message)
 }
 
 func TestInProcess_DuplicatePollFailuresDoNotEmitDuplicateStaleEvents(t *testing.T) {
@@ -241,4 +243,18 @@ func assertNoEvent(t *testing.T, events <-chan openfeature.Event) {
 		t.Fatalf("unexpected provider event: %+v", event)
 	default:
 	}
+}
+
+func TestInProcess_IsFlagTrackable(t *testing.T) {
+	off := false
+	on := true
+	i := &InProcess{flagConfig: map[string]flag.InternalFlag{
+		"untracked": {TrackEvents: &off},
+		"tracked":   {TrackEvents: &on},
+		"unset":     {},
+	}}
+	assert.False(t, i.IsFlagTrackable("untracked"))
+	assert.True(t, i.IsFlagTrackable("tracked"))
+	assert.True(t, i.IsFlagTrackable("unset"))
+	assert.True(t, i.IsFlagTrackable("missing"))
 }

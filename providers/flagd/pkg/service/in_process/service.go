@@ -43,6 +43,10 @@ type InProcess struct {
 	serviceMetadata model.Metadata
 	deadlineMs      int
 
+	// Context enrichment
+	enrichedContext *of.EvaluationContext
+	mtx             sync.RWMutex
+
 	// Event handling
 	events    chan of.Event
 	eventSync EventSync
@@ -55,9 +59,10 @@ type InProcess struct {
 	shutdownOnce     sync.Once
 
 	// Stateless coordination using sync.Once
-	initOnce            sync.Once
-	sendReadyOnNextData sync.Once
-	staleTimer          *staleTimer
+	initOnce   sync.Once
+	readyMu    sync.Mutex
+	ready      bool
+	staleTimer *staleTimer
 }
 
 // shutdownChannels groups all shutdown-related channels
@@ -109,6 +114,7 @@ type Configuration struct {
 	Selector                string
 	TLSEnabled              bool
 	OfflineFlagSource       string
+	OfflinePollMs           int
 	CustomSyncProvider      isync.ISync
 	CustomSyncProviderUri   string
 	GrpcDialOptionsOverride []googlegrpc.DialOption
@@ -117,7 +123,10 @@ type Configuration struct {
 	RetryBackOffMs          int
 	RetryBackOffMaxMs       int
 	FatalStatusCodes        []string
+	ContextEnricher         func(map[string]any) *of.EvaluationContext
 	DeadlineMs              int
+	StreamDeadlineMs        int
+	KeepAliveTime           int64
 }
 
 // EventSync interface for sync providers that support events
@@ -145,16 +154,15 @@ func NewInProcessService(cfg Configuration) *InProcess {
 	flagStore.FlagSources = append(flagStore.FlagSources, uri)
 
 	return &InProcess{
-		evaluator:           evaluator.NewJSON(log, flagStore),
-		flagStore:           flagStore,
-		syncProvider:        syncProvider,
-		logger:              log,
-		configuration:       cfg,
-		serviceMetadata:     createServiceMetadata(cfg),
-		events:              make(chan of.Event, eventChannelBuffer),
-		staleTimer:          newStaleTimer(),
-		sendReadyOnNextData: sync.Once{}, // Armed and ready to fire on first data
-		deadlineMs:          cfg.DeadlineMs,
+		evaluator:       evaluator.NewJSON(log, flagStore),
+		flagStore:       flagStore,
+		syncProvider:    syncProvider,
+		logger:          log,
+		configuration:   cfg,
+		serviceMetadata: createServiceMetadata(cfg),
+		events:          make(chan of.Event, eventChannelBuffer),
+		staleTimer:      newStaleTimer(),
+		deadlineMs:      cfg.DeadlineMs,
 	}
 }
 
@@ -234,9 +242,10 @@ func (i *InProcess) runEventSyncMonitor() {
 func (i *InProcess) handleSyncEvent(event SyncEvent) {
 	switch event.event {
 	case of.ProviderError:
+		i.readyMu.Lock()
+		i.ready = false
+		i.readyMu.Unlock()
 		i.handleProviderError()
-		// Reset the sync.Once so it can fire again on recovery
-		i.sendReadyOnNextData = sync.Once{}
 	case of.ProviderReady:
 		i.handleProviderReady()
 	}
@@ -333,6 +342,9 @@ func (i *InProcess) processSyncData(data isync.DataSync) {
 
 	err = i.evaluator.SetState(data)
 	if err != nil {
+		i.readyMu.Lock()
+		i.ready = false
+		i.readyMu.Unlock()
 		i.events <- of.Event{
 			ProviderName:         providerName,
 			EventType:            of.ProviderError,
@@ -341,13 +353,31 @@ func (i *InProcess) processSyncData(data isync.DataSync) {
 		return
 	}
 
+	// enrich at sync time; nil sync-context keeps previous enrichment (matches Java)
+	if data.SyncContext != nil && i.configuration.ContextEnricher != nil {
+		enriched := i.configuration.ContextEnricher(data.SyncContext.AsMap())
+		func() {
+			i.mtx.Lock()
+			defer i.mtx.Unlock()
+			i.enrichedContext = enriched
+		}()
+	}
+
 	// Stop stale timer - we've successfully received and processed data
 	i.staleTimer.stop()
 
-	// Send ready event using sync.Once - handles initial ready and recovery automatically
-	i.sendReadyOnNextData.Do(func() {
+	// Send ready event if not already sent - handles initial ready and recovery automatically
+	var sendReady bool
+	i.readyMu.Lock()
+	if !i.ready {
+		i.ready = true
+		sendReady = true
+	}
+	i.readyMu.Unlock()
+
+	if sendReady {
 		i.events <- of.Event{ProviderName: providerName, EventType: of.ProviderReady}
-	})
+	}
 
 	// Handle initialization completion (only happens once ever)
 	i.initOnce.Do(func() {
@@ -417,6 +447,8 @@ func (i *InProcess) waitForInitialization() error {
 		return nil
 	case err := <-i.shutdownChannels.initError:
 		return fmt.Errorf("initialization failed: %w", err)
+	case <-i.ctx.Done():
+		return fmt.Errorf("initialization aborted: %w", i.ctx.Err())
 	}
 }
 
@@ -484,11 +516,12 @@ func (i *InProcess) ResolveBoolean(ctx context.Context, key string, defaultValue
 		}
 	}
 
-	if reason == model.FallbackReason {
+	// no variant means no value; reason is free-form
+	if variant == "" {
 		return of.BoolResolutionDetail{
 			Value: defaultValue,
 			ProviderResolutionDetail: of.ProviderResolutionDetail{
-				Reason:       of.DefaultReason,
+				Reason:       of.Reason(reason),
 				FlagMetadata: metadata,
 			},
 		}
@@ -523,11 +556,12 @@ func (i *InProcess) ResolveString(ctx context.Context, key string, defaultValue 
 		}
 	}
 
-	if reason == model.FallbackReason {
+	// no variant means no value; reason is free-form
+	if variant == "" {
 		return of.StringResolutionDetail{
 			Value: defaultValue,
 			ProviderResolutionDetail: of.ProviderResolutionDetail{
-				Reason:       of.DefaultReason,
+				Reason:       of.Reason(reason),
 				FlagMetadata: metadata,
 			},
 		}
@@ -562,11 +596,12 @@ func (i *InProcess) ResolveFloat(ctx context.Context, key string, defaultValue f
 		}
 	}
 
-	if reason == model.FallbackReason {
+	// no variant means no value; reason is free-form
+	if variant == "" {
 		return of.FloatResolutionDetail{
 			Value: defaultValue,
 			ProviderResolutionDetail: of.ProviderResolutionDetail{
-				Reason:       of.DefaultReason,
+				Reason:       of.Reason(reason),
 				FlagMetadata: metadata,
 			},
 		}
@@ -601,11 +636,12 @@ func (i *InProcess) ResolveInt(ctx context.Context, key string, defaultValue int
 		}
 	}
 
-	if reason == model.FallbackReason {
+	// no variant means no value; reason is free-form
+	if variant == "" {
 		return of.IntResolutionDetail{
 			Value: defaultValue,
 			ProviderResolutionDetail: of.ProviderResolutionDetail{
-				Reason:       of.DefaultReason,
+				Reason:       of.Reason(reason),
 				FlagMetadata: metadata,
 			},
 		}
@@ -640,11 +676,12 @@ func (i *InProcess) ResolveObject(ctx context.Context, key string, defaultValue 
 		}
 	}
 
-	if reason == model.FallbackReason {
+	// no variant means no value; reason is free-form
+	if variant == "" {
 		return of.InterfaceResolutionDetail{
 			Value: defaultValue,
 			ProviderResolutionDetail: of.ProviderResolutionDetail{
-				Reason:       of.DefaultReason,
+				Reason:       of.Reason(reason),
 				FlagMetadata: metadata,
 			},
 		}
@@ -660,6 +697,12 @@ func (i *InProcess) ResolveObject(ctx context.Context, key string, defaultValue 
 	}
 }
 
+func (i *InProcess) ContextValues() *of.EvaluationContext {
+	i.mtx.RLock()
+	defer i.mtx.RUnlock()
+	return i.enrichedContext
+}
+
 // createSyncProvider creates the appropriate sync provider based on configuration
 func createSyncProvider(cfg Configuration, log *logger.Logger) (isync.ISync, string) {
 	if cfg.CustomSyncProvider != nil {
@@ -669,11 +712,7 @@ func createSyncProvider(cfg Configuration, log *logger.Logger) (isync.ISync, str
 
 	if cfg.OfflineFlagSource != "" {
 		log.Info("using file sync provider with source: " + cfg.OfflineFlagSource)
-		return &file.Sync{
-			URI:    cfg.OfflineFlagSource,
-			Logger: log,
-			Mux:    &sync.RWMutex{},
-		}, cfg.OfflineFlagSource
+		return file.NewFileSync(cfg.OfflineFlagSource, file.FILEINFO, cfg.OfflinePollMs, log), cfg.OfflineFlagSource
 	}
 
 	// Default to gRPC sync provider
@@ -692,6 +731,8 @@ func createSyncProvider(cfg Configuration, log *logger.Logger) (isync.ISync, str
 		FatalStatusCodes:        cfg.FatalStatusCodes,
 		RetryBackOffMaxMs:       cfg.RetryBackOffMaxMs,
 		RetryBackOffMs:          cfg.RetryBackOffMs,
+		StreamDeadlineMs:        cfg.StreamDeadlineMs,
+		KeepAliveTime:           cfg.KeepAliveTime,
 	}, uri
 }
 
@@ -708,8 +749,6 @@ func mapError(flagKey string, err error) of.ResolutionError {
 	switch err.Error() {
 	case model.FlagNotFoundErrorCode:
 		return of.NewFlagNotFoundResolutionError(fmt.Sprintf("flag: %s not found", flagKey))
-	case model.FlagDisabledErrorCode:
-		return of.NewFlagNotFoundResolutionError(fmt.Sprintf("flag: %s is disabled", flagKey))
 	case model.TypeMismatchErrorCode:
 		return of.NewTypeMismatchResolutionError(fmt.Sprintf("flag: %s evaluated type not valid", flagKey))
 	case model.ParseErrorCode:

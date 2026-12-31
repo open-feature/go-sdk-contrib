@@ -1,5 +1,46 @@
 # Changelog
 
+## [1.3.0](https://github.com/open-feature/go-sdk-contrib/compare/providers/go-feature-flag/v1.2.0...providers/go-feature-flag/v1.3.0) (2026-12-13)
+
+
+### 🐛 Bug Fixes
+
+* **go-feature-flag:** emit ProviderReady when in-process recovers from stale with a changed config ([#1111](https://github.com/open-feature/go-sdk-contrib/issues/1111)) ([cc90d85](https://github.com/open-feature/go-sdk-contrib/commit/cc90d85cc689cf50fdd76dd08acfe952973bf3c2))
+
+
+### ✨ New Features
+
+* **go-feature-flag:** Bump in-process evaluation module to v0.8.4 ([#1167](https://github.com/open-feature/go-sdk-contrib/issues/1167)) ([588bec6](https://github.com/open-feature/go-sdk-contrib/commit/588bec66755b964099cb87015017ed0eb9870c02))
+
+## [1.2.0](https://github.com/open-feature/go-sdk-contrib/compare/providers/go-feature-flag/v1.1.3...providers/go-feature-flag/v1.2.0) (2026-11-17)
+
+
+### ✨ New Features
+
+* **go-feature-flag:** Bump in-process evaluation module to v0.8.0 ([#1074](https://github.com/open-feature/go-sdk-contrib/issues/1074)) ([5478aeb](https://github.com/open-feature/go-sdk-contrib/commit/5478aeb67a6e94f5dc6556bc07400ca3f9d7b1cd))
+* **go-feature-flag:** Bump in-process evaluation module to v0.8.1 ([#1096](https://github.com/open-feature/go-sdk-contrib/issues/1096)) ([567f88d](https://github.com/open-feature/go-sdk-contrib/commit/567f88d2e8e585e79ba1a6e36bfb239c3582c00e))
+
+## [1.1.3](https://github.com/open-feature/go-sdk-contrib/compare/providers/go-feature-flag/v1.1.2...providers/go-feature-flag/v1.1.3) (2026-10-12)
+
+
+### 🐛 Bug Fixes
+
+* **go-feature-flag:** respect trackEvents in the in-process data collector ([#1034](https://github.com/open-feature/go-sdk-contrib/issues/1034)) ([092134b](https://github.com/open-feature/go-sdk-contrib/commit/092134b6421453040469c964e76483156d1102da))
+
+## [1.1.2](https://github.com/open-feature/go-sdk-contrib/compare/providers/go-feature-flag/v1.1.1...providers/go-feature-flag/v1.1.2) (2026-10-07)
+
+
+### 🐛 Bug Fixes
+
+* **go-feature-flag:** do not block flag evaluation on data collector sends ([#1024](https://github.com/open-feature/go-sdk-contrib/issues/1024)) ([a28cb76](https://github.com/open-feature/go-sdk-contrib/commit/a28cb76717dcb7e6aa1bf5dbe2532d58a939ca0b))
+
+## [1.1.1](https://github.com/open-feature/go-sdk-contrib/compare/providers/go-feature-flag/v1.1.0...providers/go-feature-flag/v1.1.1) (2026-07-02)
+
+
+### 🐛 Bug Fixes
+
+* **go-feature-flag:** Typo in the readme file ([#911](https://github.com/open-feature/go-sdk-contrib/issues/911)) ([03ad519](https://github.com/open-feature/go-sdk-contrib/commit/03ad519b6e8bfc906ad18cb2046b345710a9af4c))
+
 ## [1.1.0](https://github.com/open-feature/go-sdk-contrib/compare/providers/go-feature-flag/v1.0.1...providers/go-feature-flag/v1.1.0) (2026-05-11)
 
 

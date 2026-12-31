@@ -3,6 +3,7 @@
   "tag-separator": "/",
   "bootstrap-sha": "4d6cb816ed912084c598767636324aa9a2866bdd",
   "separate-pull-requests": true,
+  "signoff": "OpenFeature Bot <109696520+openfeaturebot@users.noreply.github.com>",
   "packages": {
     "hooks/open-telemetry": {
       "release-type": "go",
@@ -15,6 +16,14 @@
     "hooks/validator": {
       "release-type": "go",
       "package-name": "hooks/validator",
+      "bump-minor-pre-major": true,
+      "bump-patch-for-minor-pre-major": true,
+      "versioning": "default",
+      "extra-files": []
+    },
+    "hooks/codereadiness": {
+      "release-type": "go",
+      "package-name": "hooks/codereadiness",
       "bump-minor-pre-major": true,
       "bump-patch-for-minor-pre-major": true,
       "versioning": "default",
@@ -135,14 +144,6 @@
     "providers/gcp": {
       "release-type": "go",
       "package-name": "providers/gcp",
-      "bump-minor-pre-major": true,
-      "bump-patch-for-minor-pre-major": true,
-      "versioning": "default",
-      "extra-files": []
-    },
-    "providers/multi-provider": {
-      "release-type": "go",
-      "package-name": "providers/multi-provider",
       "bump-minor-pre-major": true,
       "bump-patch-for-minor-pre-major": true,
       "versioning": "default",

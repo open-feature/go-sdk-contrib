@@ -25,11 +25,11 @@ var _ openfeature.StateHandler = (*Provider)(nil)
 // LDClient is the narrowed local interface for the parts of the
 // `*ld.LDClient` LaunchDarkly client used by the provider.
 type LDClient interface {
-	BoolVariationDetail(key string, context ldcontext.Context, defaultVal bool) (bool, ldreason.EvaluationDetail, error)
-	IntVariationDetail(key string, context ldcontext.Context, defaultVal int) (int, ldreason.EvaluationDetail, error)
-	Float64VariationDetail(key string, context ldcontext.Context, defaultVal float64) (float64, ldreason.EvaluationDetail, error)
-	StringVariationDetail(key string, context ldcontext.Context, defaultVal string) (string, ldreason.EvaluationDetail, error)
-	JSONVariationDetail(key string, context ldcontext.Context, defaultVal ldvalue.Value) (ldvalue.Value, ldreason.EvaluationDetail, error)
+	BoolVariationDetailCtx(ctx context.Context, key string, context ldcontext.Context, defaultVal bool) (bool, ldreason.EvaluationDetail, error)
+	IntVariationDetailCtx(ctx context.Context, key string, context ldcontext.Context, defaultVal int) (int, ldreason.EvaluationDetail, error)
+	Float64VariationDetailCtx(ctx context.Context, key string, context ldcontext.Context, defaultVal float64) (float64, ldreason.EvaluationDetail, error)
+	StringVariationDetailCtx(ctx context.Context, key string, context ldcontext.Context, defaultVal string) (string, ldreason.EvaluationDetail, error)
+	JSONVariationDetailCtx(ctx context.Context, key string, context ldcontext.Context, defaultVal ldvalue.Value) (ldvalue.Value, ldreason.EvaluationDetail, error)
 	Close() error
 }
 
@@ -98,14 +98,19 @@ func (p *Provider) Metadata() openfeature.Metadata {
 func (p *Provider) toMultiLDContext(evalCtx openfeature.FlattenedContext) (ldcontext.Context, error) {
 	ldCtx := ldcontext.NewMultiBuilder()
 
+	// attributes that are not context kinds: the kind attribute is implicit with
+	// multi-contexts, and the targeting key is always merged into the flattened
+	// context by the OpenFeature SDK even though it has no meaning at the
+	// multi-context top level (each kind's own key lives inside its sub-context).
+	skipList := []string{p.kindAttr, openfeature.TargetingKey}
+
 	// each top level attribute is a kind, and must have a map or struct as value
 	for key, attrs := range evalCtx {
-		// skip the kind attribute since it is implicit with multi-contexts
-		if key == p.kindAttr {
+		if slices.Contains(skipList, key) {
 			continue
 		}
 
-		p.l.Debug("mapping %q context kind", key)
+		p.l.Debug("mapping context kind", "kind", key)
 		if innerCtx, ok := attrs.(map[string]any); ok {
 			ctx, err := p.mapContext(ldcontext.Kind(key), openfeature.FlattenedContext(innerCtx))
 			if err != nil {
@@ -113,7 +118,7 @@ func (p *Provider) toMultiLDContext(evalCtx openfeature.FlattenedContext) (ldcon
 			}
 			ldCtx.Add(ctx)
 		} else {
-			p.l.Warn("multi-context: unexpected type in top-level attribute: %s", key)
+			p.l.Warn("multi-context: unexpected type in top-level attribute", "key", key)
 		}
 	}
 
@@ -173,7 +178,7 @@ func (p *Provider) toLDContext(evalCtx openfeature.FlattenedContext) (ldcontext.
 	if ok && strings.Trim(k, " ") != "" {
 		kind = ldcontext.Kind(k)
 	} else {
-		p.l.Warn("no context kind set, setting %q by default", kind)
+		p.l.Warn("no context kind set, using default", "kind", kind)
 	}
 
 	if kind == ldcontext.MultiKind {
@@ -224,7 +229,7 @@ func (p *Provider) toResolutionError(errorKind ldreason.EvalErrorKind, reason st
 // toProviderResolutionDetail maps LaunchDarkly's flag resolution details to
 // OPen
 func (p *Provider) toProviderResolutionDetail(detail ldreason.EvaluationDetail) openfeature.ProviderResolutionDetail {
-	p.l.Debug("launchdarkly evaluation detail: %v", detail)
+	p.l.Debug("launchdarkly evaluation detail", "detail", detail)
 
 	ofDetail := openfeature.ProviderResolutionDetail{
 		Reason: p.toReason(detail.Reason.GetKind()),
@@ -286,9 +291,9 @@ func (p *Provider) BooleanEvaluation(ctx context.Context, flagKey string, defaul
 		}
 	}
 
-	value, detail, err := p.client.BoolVariationDetail(flagKey, ldCtx, defaultValue)
+	value, detail, err := p.client.BoolVariationDetailCtx(ctx, flagKey, ldCtx, defaultValue)
 	if err != nil {
-		p.l.Error("boolean evaluation: %s", err)
+		p.l.Error("boolean evaluation error", "error", err)
 	}
 
 	return openfeature.BoolResolutionDetail{
@@ -307,9 +312,9 @@ func (p *Provider) StringEvaluation(ctx context.Context, flagKey string, default
 		}
 	}
 
-	value, detail, err := p.client.StringVariationDetail(flagKey, ldCtx, defaultValue)
+	value, detail, err := p.client.StringVariationDetailCtx(ctx, flagKey, ldCtx, defaultValue)
 	if err != nil {
-		p.l.Error("string evaluation: %s", err)
+		p.l.Error("string evaluation error", "error", err)
 	}
 
 	return openfeature.StringResolutionDetail{
@@ -328,9 +333,9 @@ func (p *Provider) FloatEvaluation(ctx context.Context, flagKey string, defaultV
 		}
 	}
 
-	value, detail, err := p.client.Float64VariationDetail(flagKey, ldCtx, defaultValue)
+	value, detail, err := p.client.Float64VariationDetailCtx(ctx, flagKey, ldCtx, defaultValue)
 	if err != nil {
-		p.l.Error("float evaluation: %s", err)
+		p.l.Error("float evaluation error", "error", err)
 	}
 
 	return openfeature.FloatResolutionDetail{
@@ -349,9 +354,9 @@ func (p *Provider) IntEvaluation(ctx context.Context, flagKey string, defaultVal
 		}
 	}
 
-	value, detail, err := p.client.IntVariationDetail(flagKey, ldCtx, int(defaultValue))
+	value, detail, err := p.client.IntVariationDetailCtx(ctx, flagKey, ldCtx, int(defaultValue))
 	if err != nil {
-		p.l.Error("int evaluation: %s", err)
+		p.l.Error("int evaluation error", "error", err)
 	}
 
 	return openfeature.IntResolutionDetail{
@@ -370,9 +375,9 @@ func (p *Provider) ObjectEvaluation(ctx context.Context, flagKey string, default
 		}
 	}
 
-	value, detail, err := p.client.JSONVariationDetail(flagKey, ldCtx, ldvalue.CopyArbitraryValue(defaultValue))
+	value, detail, err := p.client.JSONVariationDetailCtx(ctx, flagKey, ldCtx, ldvalue.CopyArbitraryValue(defaultValue))
 	if err != nil {
-		p.l.Error("object evaluation: %s", err)
+		p.l.Error("object evaluation error", "error", err)
 	}
 
 	return openfeature.InterfaceResolutionDetail{
@@ -393,7 +398,7 @@ func (p *Provider) Init(evaluationContext openfeature.EvaluationContext) error {
 func (p *Provider) Shutdown() {
 	if p.closeOnShutdown {
 		if err := p.client.Close(); err != nil {
-			p.l.Error("error during LaunchDarkly client shutdown: %s", err)
+			p.l.Error("error during LaunchDarkly client shutdown", "error", err)
 		}
 	}
 }

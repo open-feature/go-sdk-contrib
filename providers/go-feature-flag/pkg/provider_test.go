@@ -313,7 +313,7 @@ func TestProvider_DataCollectorHookUsesProviderManager(t *testing.T) {
 	p := newTestProvider(t, mrt)
 
 	hooks := p.Hooks()
-	require.Len(t, hooks, 2)
+	require.Len(t, hooks, 1)
 
 	hookCtx := newProviderHookContext("user-123", map[string]any{})
 	evalDetails := openfeature.InterfaceEvaluationDetails{
@@ -1760,6 +1760,29 @@ func TestProvider_EvaluationEnrichmentHook(t *testing.T) {
 	}
 }
 
+func TestProvider_EvaluationEnrichmentHookOnlyForRemote(t *testing.T) {
+	tests := []struct {
+		name           string
+		evaluationType EvaluationType
+		wantHooks      int
+	}{
+		{name: "remote keeps the enrichment hook", evaluationType: EvaluationTypeRemote, wantHooks: 2},
+		{name: "in-process skips it", evaluationType: EvaluationTypeInProcess, wantHooks: 1},
+		{name: "default is in-process", wantHooks: 1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			p, err := NewProvider(ProviderOptions{
+				Endpoint:       "http://localhost:1031",
+				HTTPClient:     &http.Client{Transport: &mockRoundTripper{status: http.StatusOK}},
+				EvaluationType: tt.evaluationType,
+			})
+			require.NoError(t, err)
+			assert.Len(t, p.Hooks(), tt.wantHooks)
+		})
+	}
+}
+
 // --------------------------------------------------------------------------
 // Remote cache test infrastructure
 // --------------------------------------------------------------------------
@@ -2041,4 +2064,44 @@ func TestProvider_Remote_DataCollector(t *testing.T) {
 
 		assert.Equal(t, 0, cli.collectorCallCount)
 	})
+}
+
+func TestProvider_InProcess_DataCollectorRespectsTrackEvents(t *testing.T) {
+	var mu sync.Mutex
+	var collected []string
+	cli := &inprocessMockClient{}
+	transport := func(req *http.Request) *http.Response {
+		if strings.HasSuffix(req.URL.Path, "/v1/data/collector") {
+			body, _ := io.ReadAll(req.Body)
+			var captured struct {
+				Events []model.FeatureEvent `json:"events"`
+			}
+			require.NoError(t, json.Unmarshal(body, &captured))
+			mu.Lock()
+			for _, e := range captured.Events {
+				collected = append(collected, e.Key)
+			}
+			mu.Unlock()
+		}
+		return cli.roundTripFunc(req)
+	}
+	provider, err := NewProvider(ProviderOptions{
+		Endpoint:       "https://gofeatureflag.org/",
+		HTTPClient:     NewMockClient(transport),
+		EvaluationType: EvaluationTypeInProcess,
+	})
+	require.NoError(t, err)
+	require.NoError(t, openfeature.SetNamedProviderAndWait(t.Name(), provider))
+	t.Cleanup(func() { _ = openfeature.SetNamedProviderAndWait(t.Name(), openfeature.NoopProvider{}) })
+	client := openfeature.NewClient(t.Name())
+
+	_, err = client.StringValueDetails(context.TODO(), "string_key", "default", defaultEvaluationCtx())
+	require.NoError(t, err)
+	_, err = client.BooleanValueDetails(context.TODO(), "bool_targeting_match", false, defaultEvaluationCtx())
+	require.NoError(t, err)
+
+	require.NoError(t, provider.dataCollectorMgr.SendData(context.Background()))
+	mu.Lock()
+	defer mu.Unlock()
+	assert.Equal(t, []string{"bool_targeting_match"}, collected)
 }
