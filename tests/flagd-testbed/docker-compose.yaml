@@ -1,12 +1,11 @@
-# The backend stack the Go provider conformance adoptions run against: the
+# The backend stack the OFREP provider's conformance suite runs against: the
 # unmodified flagd testbed image, serving flagd and its launchpad control API.
 # providers/ofrep/tck/README.md says what that suite makes of it.
 #
-# The flagd adoption no longer reads this file: it takes the stack from the
+# Only that suite reads this file. The flagd suites take their stack from the
 # flagd-testbed/v4 Go module, whose Compose file defaults to the image of the
-# release pinned in its go.mod. Until the OFREP adoption does the same, the two
-# run different testbed images. All four ports are published and a suite asks
-# the harness for the subset it needs.
+# release pinned in its go.mod, so keep the tag below on that release. All four
+# ports are published and a suite asks the harness for the subset it needs.
 #
 # NOT the testbed submodule's compose file, on purpose: that one bind-mounts
 # ${FLAGS_DIR} -- which defaults to its own directory, so an unset value has the
@@ -18,7 +17,7 @@
 # Add no host port bindings; the suite requires dynamically mapped ports.
 services:
   backend:
-    image: ghcr.io/open-feature/flagd-testbed:v3.11.0
+    image: ghcr.io/open-feature/flagd-testbed:v4.0.0-beta.5
     ports:
       - 8013   # flagd RPC evaluation (gRPC)
       - 8015   # flagd in-process sync (gRPC)
