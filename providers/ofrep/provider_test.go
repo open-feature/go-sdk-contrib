@@ -150,13 +150,14 @@ func (r mockHandler) ServeHTTP(resp http.ResponseWriter, req *http.Request) {
 
 func TestWithFromEnv(t *testing.T) {
 	tests := []struct {
-		name          string
-		envVars       map[string]string
-		initialConfig outbound.Configuration
-		baseURI       string
-		wantBaseURI   string
-		wantTimeout   time.Duration
-		wantHeaders   map[string]string
+		name            string
+		envVars         map[string]string
+		initialConfig   outbound.Configuration
+		baseURI         string
+		wantBaseURI     string
+		wantTimeout     time.Duration
+		wantHeaders     map[string]string
+		unwantedHeaders []string
 	}{
 		{
 			name: "configure endpoint from env",
@@ -186,6 +187,15 @@ func TestWithFromEnv(t *testing.T) {
 			name: "ignore invalid timeout",
 			envVars: map[string]string{
 				"OFREP_TIMEOUT_MS": "invalid",
+			},
+			initialConfig: outbound.Configuration{Timeout: 10 * time.Second},
+			wantTimeout:   10 * time.Second,
+		},
+		{
+			name: "overflowing timeout is ignored",
+			envVars: map[string]string{
+				// math.MaxInt64 / time.Millisecond + 1
+				"OFREP_TIMEOUT_MS": "9223372036855",
 			},
 			initialConfig: outbound.Configuration{Timeout: 10 * time.Second},
 			wantTimeout:   10 * time.Second,
@@ -253,6 +263,17 @@ func TestWithFromEnv(t *testing.T) {
 			},
 		},
 		{
+			name: "skip malformed headers and keep valid ones",
+			envVars: map[string]string{
+				"OFREP_HEADERS": "X-Good=ok,Bad Name=value,X-Inject=line%0Abreak,X-Nul=bad%00value,=no-name,MalformedPair",
+			},
+			initialConfig: outbound.Configuration{},
+			wantHeaders: map[string]string{
+				"X-Good": "ok",
+			},
+			unwantedHeaders: []string{"Bad Name", "X-Inject", "X-Nul"},
+		},
+		{
 			name: "programmatic baseURI overrides env",
 			envVars: map[string]string{
 				"OFREP_ENDPOINT": "http://env.example.com",
@@ -265,6 +286,10 @@ func TestWithFromEnv(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			// isolate the test from OFREP environment variables of the host
+			t.Setenv("OFREP_ENDPOINT", "")
+			t.Setenv("OFREP_TIMEOUT_MS", "")
+			t.Setenv("OFREP_HEADERS", "")
 			for key, value := range tt.envVars {
 				t.Setenv(key, value)
 			}
@@ -301,6 +326,152 @@ func TestWithFromEnv(t *testing.T) {
 
 			if len(tt.wantHeaders) == 0 && len(actualHeaders) != 0 {
 				t.Errorf("expected no headers, but got %v", actualHeaders)
+			}
+
+			for _, header := range tt.unwantedHeaders {
+				if value, ok := actualHeaders[header]; ok {
+					t.Errorf("expected header %s to be skipped, but got %s", header, value)
+				}
+			}
+		})
+	}
+}
+
+func TestOptionOrdering(t *testing.T) {
+	tests := []struct {
+		name        string
+		baseURI     string
+		envVars     map[string]string
+		options     []Option
+		wantBaseURI string
+		wantTimeout time.Duration
+		wantHeaders map[string]string
+	}{
+		{
+			name:        "constructor base URI overrides env by default",
+			baseURI:     "https://base.example.com",
+			envVars:     map[string]string{"OFREP_ENDPOINT": "https://env.example.com"},
+			wantBaseURI: "https://base.example.com",
+		},
+		{
+			name:        "WithFromEnv after constructor base URI overrides it",
+			baseURI:     "https://base.example.com",
+			envVars:     map[string]string{"OFREP_ENDPOINT": "https://env.example.com"},
+			options:     []Option{WithFromEnv()},
+			wantBaseURI: "https://env.example.com",
+		},
+		{
+			name:        "programmatic base URI overrides env by default",
+			envVars:     map[string]string{"OFREP_ENDPOINT": "https://env.example.com"},
+			options:     []Option{WithBaseURI("https://programmatic.example.com")},
+			wantBaseURI: "https://programmatic.example.com",
+		},
+		{
+			name:    "WithFromEnv after base URI overrides programmatic",
+			envVars: map[string]string{"OFREP_ENDPOINT": "https://env.example.com"},
+			options: []Option{
+				WithBaseURI("https://programmatic.example.com"),
+				WithFromEnv(),
+			},
+			wantBaseURI: "https://env.example.com",
+		},
+		{
+			name:    "WithFromEnv before base URI is overridden programmatically",
+			envVars: map[string]string{"OFREP_ENDPOINT": "https://env.example.com"},
+			options: []Option{
+				WithFromEnv(),
+				WithBaseURI("https://programmatic.example.com"),
+			},
+			wantBaseURI: "https://programmatic.example.com",
+		},
+		{
+			name:        "programmatic timeout overrides env by default",
+			envVars:     map[string]string{"OFREP_TIMEOUT_MS": "5000"},
+			options:     []Option{WithTimeout(30 * time.Second)},
+			wantTimeout: 30 * time.Second,
+		},
+		{
+			name:    "WithFromEnv after timeout overrides programmatic",
+			envVars: map[string]string{"OFREP_TIMEOUT_MS": "5000"},
+			options: []Option{
+				WithTimeout(30 * time.Second),
+				WithFromEnv(),
+			},
+			wantTimeout: 5 * time.Second,
+		},
+		{
+			name:    "WithFromEnv before timeout is overridden programmatically",
+			envVars: map[string]string{"OFREP_TIMEOUT_MS": "5000"},
+			options: []Option{
+				WithFromEnv(),
+				WithTimeout(30 * time.Second),
+			},
+			wantTimeout: 30 * time.Second,
+		},
+		{
+			name:        "programmatic header overrides env by default",
+			envVars:     map[string]string{"OFREP_HEADERS": "X-Test=env"},
+			options:     []Option{WithHeader("X-Test", "programmatic")},
+			wantHeaders: map[string]string{"X-Test": "programmatic"},
+		},
+		{
+			name:    "WithFromEnv after header overrides programmatic",
+			envVars: map[string]string{"OFREP_HEADERS": "X-Test=env"},
+			options: []Option{
+				WithHeader("X-Test", "programmatic"),
+				WithFromEnv(),
+			},
+			wantHeaders: map[string]string{"X-Test": "env"},
+		},
+		{
+			name:    "WithFromEnv before header is overridden programmatically",
+			envVars: map[string]string{"OFREP_HEADERS": "X-Test=env"},
+			options: []Option{
+				WithFromEnv(),
+				WithHeader("X-Test", "programmatic"),
+			},
+			wantHeaders: map[string]string{"X-Test": "programmatic"},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// isolate the test from OFREP environment variables of the host
+			t.Setenv("OFREP_ENDPOINT", "")
+			t.Setenv("OFREP_TIMEOUT_MS", "")
+			t.Setenv("OFREP_HEADERS", "")
+			for key, value := range tt.envVars {
+				t.Setenv(key, value)
+			}
+
+			cfg := newConfiguration(tt.baseURI, tt.options...)
+
+			if tt.wantBaseURI != "" && cfg.BaseURI != tt.wantBaseURI {
+				t.Errorf("expected BaseURI %s, but got %s", tt.wantBaseURI, cfg.BaseURI)
+			}
+
+			if tt.wantTimeout != 0 && cfg.Timeout != tt.wantTimeout {
+				t.Errorf("expected Timeout %v, but got %v", tt.wantTimeout, cfg.Timeout)
+			}
+
+			// Headers are applied in callback order, so later callbacks win.
+			actualHeaders := make(map[string]string)
+			for _, cb := range cfg.Callbacks {
+				k, v := cb()
+				actualHeaders[k] = v
+			}
+
+			if tt.wantHeaders != nil {
+				if len(actualHeaders) != len(tt.wantHeaders) {
+					t.Errorf("expected %d headers, but got %d: %v", len(tt.wantHeaders), len(actualHeaders), actualHeaders)
+				}
+				for expectedKey, expectedValue := range tt.wantHeaders {
+					if actualValue, ok := actualHeaders[expectedKey]; !ok {
+						t.Errorf("expected header %s not found", expectedKey)
+					} else if actualValue != expectedValue {
+						t.Errorf("expected %s=%s, but got %s=%s", expectedKey, expectedValue, expectedKey, actualValue)
+					}
+				}
 			}
 		})
 	}

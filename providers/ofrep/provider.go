@@ -3,6 +3,7 @@ package ofrep
 import (
 	"context"
 	"fmt"
+	"math"
 	"net/http"
 	"net/url"
 	"os"
@@ -27,6 +28,16 @@ type Option func(*outbound.Configuration)
 // NewProvider returns an OFREP provider configured with provided configuration.
 // The only mandatory configuration is the baseURI, which is the base path of the OFREP service implementation.
 func NewProvider(baseURI string, options ...Option) *Provider {
+	cfg := newConfiguration(baseURI, options...)
+
+	provider := &Provider{
+		evaluator: evaluate.NewFlagsEvaluator(cfg),
+	}
+
+	return provider
+}
+
+func newConfiguration(baseURI string, options ...Option) outbound.Configuration {
 	cfg := outbound.Configuration{
 		Timeout: 10 * time.Second,
 	}
@@ -41,11 +52,7 @@ func NewProvider(baseURI string, options ...Option) *Provider {
 		option(&cfg)
 	}
 
-	provider := &Provider{
-		evaluator: evaluate.NewFlagsEvaluator(cfg),
-	}
-
-	return provider
+	return cfg
 }
 
 func (p Provider) Metadata() openfeature.Metadata {
@@ -145,27 +152,37 @@ func WithTimeout(timeout time.Duration) func(*outbound.Configuration) {
 //   - OFREP_HEADERS: Comma-separated list of custom headers
 //     (e.g., "Key1=Value1,Key2=Value2").
 //
-// When provided, environment variables take precedence over values
-// set programmatically via previous options.
+// Environment variables are already applied by NewProvider before the explicit
+// baseURI and any programmatic options, so this option is normally unnecessary.
+// Options are applied in order: passing WithFromEnv after other options causes
+// environment variables to override those options, while options passed after
+// WithFromEnv override environment variables. Invalid or non-positive
+// OFREP_TIMEOUT_MS values are ignored, and malformed OFREP_HEADERS entries are
+// skipped.
 //
 // Example:
 //
 //	provider := NewProvider(
 //	    "https://ofrep.localhost/",
 //	    WithTimeout(time.Minute),
-//	    WithFromEnv(),
 //	)
 //
-// In this example, if OFREP_ENDPOINT or OFREP_TIMEOUT_MS are set,
-// their values override the ones passed via programmatic options.
+// To let OFREP_* environment variables take precedence over programmatic
+// configuration, pass WithFromEnv last:
+//
+//	provider := NewProvider(
+//	    "https://ofrep.localhost/",
+//	    WithTimeout(time.Minute),
+//	    WithFromEnv(),
+//	)
 func WithFromEnv() func(*outbound.Configuration) {
 	envHandlers := map[string]func(*outbound.Configuration, string){
 		"OFREP_ENDPOINT": func(c *outbound.Configuration, v string) {
 			WithBaseURI(v)(c)
 		},
 		"OFREP_TIMEOUT_MS": func(c *outbound.Configuration, v string) {
-			t, err := strconv.Atoi(v)
-			if err == nil && t > 0 {
+			const maxTimeoutMS = math.MaxInt64 / int64(time.Millisecond)
+			if t, err := strconv.ParseInt(v, 10, 64); err == nil && t > 0 && t <= maxTimeoutMS {
 				WithTimeout(time.Duration(t) * time.Millisecond)(c)
 			}
 		},
@@ -181,9 +198,12 @@ func WithFromEnv() func(*outbound.Configuration) {
 					// skip invalid value
 					continue
 				}
-				k := strings.TrimSpace(kv[0])
-				v := strings.TrimSpace(kv[1])
-				WithHeader(k, v)(c)
+				hk := strings.TrimSpace(kv[0])
+				hv := strings.TrimSpace(kv[1])
+				if !isValidHeaderName(hk) || !isValidHeaderValue(hv) {
+					continue
+				}
+				WithHeader(hk, hv)(c)
 			}
 		},
 	}
@@ -194,4 +214,29 @@ func WithFromEnv() func(*outbound.Configuration) {
 			}
 		}
 	}
+}
+
+func isValidHeaderName(name string) bool {
+	if name == "" {
+		return false
+	}
+	for i := range len(name) {
+		c := name[i]
+		switch {
+		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c >= '0' && c <= '9':
+		case strings.ContainsRune("!#$%&'*+-.^_`|~", rune(c)):
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+func isValidHeaderValue(value string) bool {
+	for i := range len(value) {
+		if c := value[i]; (c < ' ' && c != '\t') || c == 0x7f {
+			return false
+		}
+	}
+	return true
 }
