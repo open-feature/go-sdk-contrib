@@ -4,7 +4,7 @@ import (
 	"context"
 	"sync/atomic"
 	"testing"
-	"time"
+	"testing/synctest"
 
 	isync "github.com/open-feature/flagd/core/pkg/sync"
 	of "github.com/open-feature/go-sdk/openfeature"
@@ -28,40 +28,26 @@ func (b *blockedSync) Sync(_ context.Context, ch chan<- isync.DataSync) error {
 }
 func (b *blockedSync) ReSync(context.Context, chan<- isync.DataSync) error { return nil }
 
-// initDoneService closes initDone when the wrapped service's Init returns.
-type initDoneService struct {
-	IService
-	initDone chan struct{}
-}
-
-func (s *initDoneService) Init() error {
-	defer close(s.initDone)
-	return s.IService.Init()
-}
-
 // TestShutdownDuringAnAbandonedInit shuts the provider down while the service
 // Init that Provider.Init gave up on at its deadline is still in the sync
 // provider's Init; once that returns, the service must not start syncing.
 func TestShutdownDuringAnAbandonedInit(t *testing.T) {
-	blocked := &blockedSync{entered: make(chan struct{}), release: make(chan struct{})}
-	p, err := NewProvider(WithInProcessResolver(), WithCustomSyncProviderAndUri(blocked, "blocked"), WithDeadline(10))
-	if err != nil {
-		t.Fatal(err)
-	}
-	service := &initDoneService{IService: p.service, initDone: make(chan struct{})}
-	p.service = service
+	synctest.Test(t, func(t *testing.T) {
+		blocked := &blockedSync{entered: make(chan struct{}), release: make(chan struct{})}
+		p, err := NewProvider(WithInProcessResolver(), WithCustomSyncProviderAndUri(blocked, "blocked"), WithDeadline(10))
+		if err != nil {
+			t.Fatal(err)
+		}
 
-	_ = p.Init(of.EvaluationContext{}) // fails at the deadline; service.Init is still blocked in blocked.Init
-	<-blocked.entered
-	p.Shutdown()
-	close(blocked.release) // service.Init continues
+		_ = p.Init(of.EvaluationContext{}) // fails at the deadline; service.Init is still blocked in blocked.Init
+		<-blocked.entered
+		p.Shutdown()
+		close(blocked.release) // service.Init continues
 
-	select {
-	case <-service.initDone:
-	case <-time.After(2 * time.Second):
-		t.Fatalf("the abandoned service Init did not return after Shutdown; Sync was started %d times", blocked.syncs.Load())
-	}
-	if n := blocked.syncs.Load(); n != 0 {
-		t.Fatalf("Sync was started %d times after Shutdown", n)
-	}
+		// Wait until the late Init and every goroutine it started have finished or block.
+		synctest.Wait()
+		if n := blocked.syncs.Load(); n != 0 {
+			t.Fatalf("Sync was started %d times after Shutdown", n)
+		}
+	})
 }
