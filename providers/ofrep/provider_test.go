@@ -271,7 +271,7 @@ func TestWithFromEnv(t *testing.T) {
 			wantHeaders: map[string]string{
 				"X-Good": "ok",
 			},
-			unwantedHeaders: []string{"Bad Name", "X-Inject", "X-Nul"},
+			unwantedHeaders: []string{"", "Bad Name", "X-Inject", "X-Nul"},
 		},
 		{
 			name: "programmatic baseURI overrides env",
