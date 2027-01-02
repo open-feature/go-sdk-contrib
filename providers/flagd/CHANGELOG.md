@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.3](https://github.com/open-feature/go-sdk-contrib/compare/providers/flagd/v0.8.2...providers/flagd/v0.8.3) (2027-01-02)
+
+
+### 🐛 Bug Fixes
+
+* **security:** update vulnerability-updates to v1.48.0 [security] ([#1188](https://github.com/open-feature/go-sdk-contrib/issues/1188)) ([f7a6500](https://github.com/open-feature/go-sdk-contrib/commit/f7a6500414451f1db850417875faf192ee76c5cf))
+
 ## [0.8.2](https://github.com/open-feature/go-sdk-contrib/compare/providers/flagd/v0.8.1...providers/flagd/v0.8.2) (2026-12-24)
 
 
