@@ -6,7 +6,7 @@ require (
 	github.com/aws/aws-sdk-go-v2 v1.51.4
 	github.com/aws/aws-sdk-go-v2/config v1.34.5
 	github.com/aws/aws-sdk-go-v2/service/ssm v1.86.5
-	github.com/open-feature/go-sdk v1.20.1
+	github.com/open-feature/go-sdk v1.21.0
 )
 
 require (

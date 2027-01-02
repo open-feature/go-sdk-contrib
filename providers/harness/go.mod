@@ -5,7 +5,7 @@ go 1.26.0
 require (
 	github.com/harness/ff-golang-server-sdk v0.2.0
 	github.com/jarcoal/httpmock v1.4.2
-	github.com/open-feature/go-sdk v1.20.1
+	github.com/open-feature/go-sdk v1.21.0
 	github.com/stretchr/testify v1.12.1
 )
 
@@ -42,6 +42,6 @@ require (
 	golang.org/x/lint v0.0.0-20210508222113-6edffad5e616 // indirect
 	golang.org/x/net v0.55.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
-	golang.org/x/text v0.44.0 // indirect
+	golang.org/x/text v0.45.0 // indirect
 	gopkg.in/cenkalti/backoff.v1 v1.1.0 // indirect
 )
