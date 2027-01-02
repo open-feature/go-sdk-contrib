@@ -67,6 +67,26 @@ You can run all tests, including e2e tests using the command:
 make e2e
 ```
 
+## Continuous integration
+
+Each module folder, such as `providers/flagd` with the modules below it, gets its own checks:
+`flagd / tests` and `flagd / lint`. `CI Gate` is the check that has to pass.
+
+A pull request runs the modules it changes and those whose `go.mod` requires them. A change outside
+the modules or to any `go.mod` or `go.sum`, and every push to `main`, runs all; documentation alone
+runs none. The rules are in [`ci_modules.py`](.github/scripts/ci_modules.py).
+
+To run what CI runs for one module:
+
+```sh
+make workspace-init
+make e2e MODULE=providers/flagd
+make lint MODULE=providers/flagd
+```
+
+A provider with a `tck` module also gets `<module> / tck`. A failure there shows red but does not
+block, unless the provider's folder has a `.tck-blocking` file.
+
 ## Developer Certificate of Origin
 Developer Certificate of Origin
 The Developer Certificate of Origin (DCO) is a lightweight way for contributors to certify that they wrote or otherwise have the right to submit the code they are contributing to the project. To sign off that they adhere to these requirements, all commits need to have a Signed-off-by line, like:

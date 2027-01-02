@@ -5,6 +5,14 @@ FLAGD_SYNC = sync-testbed
 GOLANGCI_LINT_VERSION := v2.13.2
 GOBIN := $(or $(shell go env GOBIN),$(shell go env GOPATH | cut -d: -f1)/bin)
 
+# MODULE=providers/flagd limits e2e and lint to that folder and the modules below it, as CI does.
+MODULE ?=
+MODULE_GO_MOD_DIRS := $(if $(MODULE),$(filter ./$(MODULE) ./$(MODULE)/%,$(ALL_GO_MOD_DIRS)),$(ALL_GO_MOD_DIRS))
+# a typo must not pass by running nothing
+ifeq ($(strip $(MODULE_GO_MOD_DIRS)),)
+$(error no go.mod in or below MODULE=$(MODULE))
+endif
+
 workspace-init:
 	go work init
 	$(foreach module, $(ALL_GO_MOD_DIRS), go work use $(module) &&) true
@@ -17,11 +25,19 @@ test:
 
 # call with TESTCONTAINERS_RYUK_DISABLED="true" to avoid problems with podman on Macs
 e2e:
-	go clean -testcache && go list -f '{{.Dir}}/...' -m | xargs -I{} go test -timeout=15m -tags=e2e {}
+	go clean -testcache && $(if $(MODULE),printf '%s/...\n' $(MODULE_GO_MOD_DIRS),go list -f '{{.Dir}}/...' -m) | xargs -I{} go test -timeout=15m -tags=e2e {}
 
-lint:
-	go install -v github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)
-	$(foreach module, $(ALL_GO_MOD_DIRS), ${GOBIN}/golangci-lint run $(module)/...;)
+# installs only if the pinned version is not there: building it takes minutes
+golangci-lint:
+	@${GOBIN}/golangci-lint version --short 2>/dev/null | grep -qxF '$(GOLANGCI_LINT_VERSION:v%=%)' \
+		|| go install -v github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)
+
+# every module is linted, and any one that fails fails the target. The testbed submodule is not ours.
+lint: golangci-lint
+	@status=0; for dir in $(filter-out ./providers/flagd/flagd-testbed/%,$(MODULE_GO_MOD_DIRS)); do \
+		echo "golangci-lint run $$dir/..."; \
+		${GOBIN}/golangci-lint run $$dir/... || status=1; \
+	done; exit $$status
 
 vulncheck:
 	go install golang.org/x/vuln/cmd/govulncheck@latest
