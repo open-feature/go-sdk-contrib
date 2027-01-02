@@ -25,7 +25,10 @@ lint:
 
 vulncheck:
 	go install golang.org/x/vuln/cmd/govulncheck@latest
-	$(foreach module, $(ALL_GO_MOD_DIRS), cd $(module) && ${GOBIN}/govulncheck ./... && cd - > /dev/null;)
+	@status=0; for dir in $(ALL_GO_MOD_DIRS); do \
+		echo "govulncheck $$dir"; \
+		(cd $$dir && ${GOBIN}/govulncheck ./...) || status=1; \
+	done; exit $$status
 
 new-provider:
 	mkdir ./providers/$(MODULE_NAME)
