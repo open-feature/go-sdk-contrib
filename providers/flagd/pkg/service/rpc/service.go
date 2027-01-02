@@ -20,6 +20,7 @@ import (
 	flagdModels "github.com/open-feature/flagd/core/pkg/model"
 	flagdService "github.com/open-feature/flagd/core/pkg/service"
 	"github.com/open-feature/go-sdk-contrib/providers/flagd/internal/cache"
+	"github.com/open-feature/go-sdk-contrib/providers/flagd/internal/flagdmeta"
 	"github.com/open-feature/go-sdk-contrib/providers/flagd/internal/logger"
 	of "github.com/open-feature/go-sdk/openfeature"
 	"golang.org/x/net/context"
@@ -203,7 +204,7 @@ func (s *Service) ResolveBoolean(ctx context.Context, key string, defaultValue b
 			ResolutionError: e,
 			Reason:          reason,
 			Variant:         variant,
-			FlagMetadata:    resp.Metadata.AsMap(),
+			FlagMetadata:    flagdmeta.WholeNumbers(resp.Metadata.AsMap()),
 		},
 	}
 
@@ -269,7 +270,7 @@ func (s *Service) ResolveString(ctx context.Context, key string, defaultValue st
 			ResolutionError: e,
 			Reason:          reason,
 			Variant:         variant,
-			FlagMetadata:    resp.Metadata.AsMap(),
+			FlagMetadata:    flagdmeta.WholeNumbers(resp.Metadata.AsMap()),
 		},
 	}
 
@@ -335,7 +336,7 @@ func (s *Service) ResolveFloat(ctx context.Context, key string, defaultValue flo
 			ResolutionError: e,
 			Reason:          reason,
 			Variant:         variant,
-			FlagMetadata:    resp.Metadata.AsMap(),
+			FlagMetadata:    flagdmeta.WholeNumbers(resp.Metadata.AsMap()),
 		},
 	}
 
@@ -401,7 +402,7 @@ func (s *Service) ResolveInt(ctx context.Context, key string, defaultValue int64
 			ResolutionError: e,
 			Reason:          reason,
 			Variant:         variant,
-			FlagMetadata:    resp.Metadata.AsMap(),
+			FlagMetadata:    flagdmeta.WholeNumbers(resp.Metadata.AsMap()),
 		},
 	}
 
@@ -466,7 +467,7 @@ func (s *Service) ResolveObject(ctx context.Context, key string, defaultValue in
 			ResolutionError: e,
 			Reason:          reason,
 			Variant:         variant,
-			FlagMetadata:    resp.Metadata.AsMap(),
+			FlagMetadata:    flagdmeta.WholeNumbers(resp.Metadata.AsMap()),
 		},
 	}
 
