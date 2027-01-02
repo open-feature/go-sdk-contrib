@@ -95,6 +95,12 @@ func (p *FromEnvProvider) StringEvaluation(ctx context.Context, flagKey string, 
 // IntEvaluation returns an int flag
 func (p *FromEnvProvider) IntEvaluation(ctx context.Context, flagKey string, defaultValue int64, evalCtx openfeature.FlattenedContext) openfeature.IntResolutionDetail {
 	res := p.resolveFlag(flagKey, defaultValue, evalCtx)
+	if res.Error() != nil {
+		return openfeature.IntResolutionDetail{
+			Value:                    defaultValue,
+			ProviderResolutionDetail: res.ProviderResolutionDetail,
+		}
+	}
 	v, ok := res.Value.(float64)
 	if !ok {
 		return openfeature.IntResolutionDetail{
