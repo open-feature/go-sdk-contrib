@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -94,6 +95,71 @@ func TestInProcessServiceShutdownBeforeInitCompletesReleasesInit(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("Init did not return after Shutdown")
+	}
+}
+
+// blockingInitSync is a sync provider whose Init does not return until release
+// is closed. It counts its Sync and Shutdown calls.
+type blockingInitSync struct {
+	entered, release chan struct{}
+	syncs, shutdowns atomic.Int32
+}
+
+func (b *blockingInitSync) Init(context.Context) error { close(b.entered); <-b.release; return nil }
+func (b *blockingInitSync) IsReady() bool              { return true }
+func (b *blockingInitSync) Sync(ctx context.Context, _ chan<- isync.DataSync) error {
+	b.syncs.Add(1)
+	<-ctx.Done()
+	return nil
+}
+func (b *blockingInitSync) ReSync(context.Context, chan<- isync.DataSync) error { return nil }
+func (b *blockingInitSync) Shutdown() error                                     { b.shutdowns.Add(1); return nil }
+
+// A Shutdown while Init is still in the sync provider's Init, as after
+// Provider.Init gave up at its deadline, keeps that Init from starting the sync,
+// and that Init closes the sync provider it initialized.
+func TestInProcessServiceShutdownDuringSyncProviderInit(t *testing.T) {
+	checkGoroutineLeaks(t)
+
+	syncProvider := &blockingInitSync{entered: make(chan struct{}), release: make(chan struct{})}
+	service := NewInProcessService(Configuration{CustomSyncProvider: syncProvider, CustomSyncProviderUri: "test-source"})
+
+	initErr := make(chan error, 1)
+	go func() { initErr <- service.Init() }()
+	<-syncProvider.entered
+
+	service.Shutdown()
+	close(syncProvider.release)
+
+	select {
+	case err := <-initErr:
+		if !errors.Is(err, errServiceShutDown) {
+			t.Fatalf("Init returned %v, want %v", err, errServiceShutDown)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("Init did not return after Shutdown")
+	}
+	if n := syncProvider.syncs.Load(); n != 0 {
+		t.Fatalf("Sync was started %d times after Shutdown", n)
+	}
+	if n := syncProvider.shutdowns.Load(); n != 1 {
+		t.Fatalf("the sync provider was shut down %d times, want 1", n)
+	}
+}
+
+func TestInProcessServiceInitAfterShutdown(t *testing.T) {
+	service := NewInProcessService(Configuration{CustomSyncProvider: NewDoNothingCustomSyncProvider()})
+	service.Shutdown()
+
+	initErr := make(chan error, 1)
+	go func() { initErr <- service.Init() }()
+	select {
+	case err := <-initErr:
+		if !errors.Is(err, errServiceShutDown) {
+			t.Fatalf("Init after Shutdown returned %v, want %v", err, errServiceShutDown)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("Init after Shutdown did not return")
 	}
 }
 
