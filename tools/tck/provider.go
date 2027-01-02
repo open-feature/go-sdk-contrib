@@ -1,0 +1,208 @@
+package tck
+
+import (
+	"context"
+	"errors"
+	"maps"
+	"sync"
+
+	"github.com/open-feature/go-sdk/openfeature"
+	"github.com/open-feature/go-sdk/openfeature/memprovider"
+)
+
+// eventBuffer is the depth of a controllableProvider's event channel. The suite
+// produces at most one event per scenario, so anything above one is slack; the
+// buffer exists so that emitting never blocks the caller.
+const eventBuffer = 16
+
+// errProviderShutdown is returned by controllableProvider mutators called after
+// the provider has been shut down.
+var errProviderShutdown = errors.New("provider has been shut down")
+
+// controllableProvider is an in-memory provider with a lifecycle, whose flags
+// can be changed one at a time, emitting PROVIDER_CONFIGURATION_CHANGED.
+//
+// # Why this type exists
+//
+// memprovider.InMemoryProvider can update its flag set and emit the event
+// ([Appendix A] of the specification), but it does not implement
+// openfeature.StateHandler, and UpdateFlags replaces the whole set and names
+// every key in the event.
+//
+// This type wraps it rather than reimplementing it: every resolution decision —
+// variants, reasons, type matching, the FLAG_NOT_FOUND and TYPE_MISMATCH
+// mapping — is still made by memprovider.InMemoryProvider.
+//
+// # Pointer receiver, deliberately
+//
+// Every method is on the pointer receiver, and this type must always be used as
+// a pointer. The SDK compares providers with reflect.DeepEqual unless the
+// dynamic type is a pointer (see providerReference.equals in the SDK). Two
+// distinct value-typed providers holding equal flag sets would compare as the
+// same provider, and the per-scenario replacement the TCK relies on for
+// isolation would silently not happen.
+//
+// [Appendix A]: https://github.com/open-feature/spec/blob/main/specification/appendix-a-included-utilities.md
+type controllableProvider struct {
+	// mu guards every field below. It is held across event emission, which is
+	// safe because emission is non-blocking.
+	mu sync.Mutex
+
+	// inner is rebuilt on every update rather than mutated in place.
+	//
+	// Its own UpdateFlags would emit on a channel nobody reads, and would name
+	// every key. A new instance per update keeps every reader on an immutable
+	// snapshot.
+	inner *memprovider.InMemoryProvider
+
+	// flags is the current flag set, owned by this provider after construction.
+	flags map[string]memprovider.InMemoryFlag
+
+	events chan openfeature.Event
+	closed bool
+}
+
+// Compile-time proof that this type implements the three provider interfaces
+// the TCK depends on. The SDK treats StateHandler and EventHandler as opt-in,
+// so a missing method is not a compile error anywhere else — it just silently
+// stops the provider from ever emitting an event.
+var (
+	_ openfeature.FeatureProvider = (*controllableProvider)(nil)
+	_ openfeature.StateHandler    = (*controllableProvider)(nil)
+	_ openfeature.EventHandler    = (*controllableProvider)(nil)
+)
+
+// newControllableProvider returns a provider serving a copy of the given flag
+// set.
+//
+// The caller keeps ownership of the map it passes; the provider copies it.
+func newControllableProvider(flags map[string]memprovider.InMemoryFlag) *controllableProvider {
+	owned := maps.Clone(flags)
+	if owned == nil {
+		owned = map[string]memprovider.InMemoryFlag{}
+	}
+	return &controllableProvider{
+		inner:  memprovider.NewInMemoryProvider(owned),
+		flags:  owned,
+		events: make(chan openfeature.Event, eventBuffer),
+	}
+}
+
+// Metadata implements openfeature.FeatureProvider.
+func (p *controllableProvider) Metadata() openfeature.Metadata {
+	return openfeature.Metadata{Name: "TckControllableProvider"}
+}
+
+// snapshot returns the provider to evaluate against. The returned value shares
+// an immutable flag map with no writer, so evaluation happens outside the lock.
+func (p *controllableProvider) snapshot() *memprovider.InMemoryProvider {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.inner
+}
+
+// BooleanEvaluation implements openfeature.FeatureProvider.
+func (p *controllableProvider) BooleanEvaluation(ctx context.Context, flag string, defaultValue bool, flatCtx openfeature.FlattenedContext) openfeature.BoolResolutionDetail {
+	inner := p.snapshot()
+	return inner.BooleanEvaluation(ctx, flag, defaultValue, flatCtx)
+}
+
+// StringEvaluation implements openfeature.FeatureProvider.
+func (p *controllableProvider) StringEvaluation(ctx context.Context, flag string, defaultValue string, flatCtx openfeature.FlattenedContext) openfeature.StringResolutionDetail {
+	inner := p.snapshot()
+	return inner.StringEvaluation(ctx, flag, defaultValue, flatCtx)
+}
+
+// FloatEvaluation implements openfeature.FeatureProvider.
+func (p *controllableProvider) FloatEvaluation(ctx context.Context, flag string, defaultValue float64, flatCtx openfeature.FlattenedContext) openfeature.FloatResolutionDetail {
+	inner := p.snapshot()
+	return inner.FloatEvaluation(ctx, flag, defaultValue, flatCtx)
+}
+
+// IntEvaluation implements openfeature.FeatureProvider.
+func (p *controllableProvider) IntEvaluation(ctx context.Context, flag string, defaultValue int64, flatCtx openfeature.FlattenedContext) openfeature.IntResolutionDetail {
+	inner := p.snapshot()
+	return inner.IntEvaluation(ctx, flag, defaultValue, flatCtx)
+}
+
+// ObjectEvaluation implements openfeature.FeatureProvider.
+func (p *controllableProvider) ObjectEvaluation(ctx context.Context, flag string, defaultValue any, flatCtx openfeature.FlattenedContext) openfeature.InterfaceResolutionDetail {
+	inner := p.snapshot()
+	return inner.ObjectEvaluation(ctx, flag, defaultValue, flatCtx)
+}
+
+// Hooks implements openfeature.FeatureProvider.
+func (p *controllableProvider) Hooks() []openfeature.Hook {
+	inner := p.snapshot()
+	return inner.Hooks()
+}
+
+// Init implements openfeature.StateHandler.
+//
+// An in-memory provider has nothing to connect to, so initialisation always
+// succeeds. The interface is implemented for Shutdown, which the SDK calls when
+// this provider is replaced and which is what closes the event channel.
+func (p *controllableProvider) Init(openfeature.EvaluationContext) error { return nil }
+
+// Shutdown implements openfeature.StateHandler.
+//
+// Closing the event channel is what ends the SDK's listener goroutine for this
+// provider. It is safe to call more than once.
+func (p *controllableProvider) Shutdown() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.closed {
+		return
+	}
+	p.closed = true
+	close(p.events)
+}
+
+// EventChannel implements openfeature.EventHandler.
+func (p *controllableProvider) EventChannel() <-chan openfeature.Event {
+	return p.events
+}
+
+// UpdateFlag replaces one flag and emits PROVIDER_CONFIGURATION_CHANGED naming
+// it.
+func (p *controllableProvider) UpdateFlag(key string, flag memprovider.InMemoryFlag) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	if p.closed {
+		return errProviderShutdown
+	}
+
+	updated := maps.Clone(p.flags)
+	updated[key] = flag
+	p.flags = updated
+	p.inner = memprovider.NewInMemoryProvider(updated)
+
+	return p.emitLocked([]string{key})
+}
+
+// emitLocked publishes a configuration-change event. The caller holds p.mu.
+//
+// The send is non-blocking. A provider that was created but never registered
+// with the OpenFeature API has nobody draining its channel, and a blocking send
+// there would hang the scenario with no indication of why; a full buffer is
+// reported instead, which cannot happen for the one-event-per-scenario the
+// suite produces.
+func (p *controllableProvider) emitLocked(changed []string) error {
+	event := openfeature.Event{
+		ProviderName: p.Metadata().Name,
+		EventType:    openfeature.ProviderConfigChange,
+		ProviderEventDetails: openfeature.ProviderEventDetails{
+			Message:     "flag configuration changed",
+			FlagChanges: changed,
+		},
+	}
+
+	select {
+	case p.events <- event:
+		return nil
+	default:
+		return errors.New("provider event buffer is full: nothing is draining the event channel, " +
+			"which usually means the provider was never registered with the OpenFeature API")
+	}
+}
