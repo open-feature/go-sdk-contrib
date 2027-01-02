@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"math"
 	"time"
 
 	"github.com/open-feature/go-sdk-contrib/providers/go-feature-flag/pkg/api"
@@ -156,6 +157,15 @@ func (p *Provider) Track(ctx context.Context, trackingEventName string, evaluati
 		evalCtxMap[k] = v
 	}
 
+	trackingDetails := details.Attributes()
+	if v := details.Value(); v != 0 {
+		if math.IsNaN(v) || math.IsInf(v, 0) {
+			p.logger.Warn("Ignoring non-finite tracking event value", "trackingEventName", trackingEventName, "value", v)
+		} else if _, exists := trackingDetails["value"]; !exists {
+			trackingDetails["value"] = v
+		}
+	}
+
 	event := model.TrackingEvent{
 		Kind:              "tracking",
 		ContextKind:       contextKind,
@@ -163,7 +173,7 @@ func (p *Provider) Track(ctx context.Context, trackingEventName string, evaluati
 		CreationDate:      time.Now().Unix(),
 		Key:               trackingEventName,
 		EvaluationContext: evalCtxMap,
-		TrackingDetails:   details.Attributes(),
+		TrackingDetails:   trackingDetails,
 	}
 	if err := p.dataCollectorMgr.AddEvent(event); err != nil {
 		p.logger.Error("Failed to add tracking event to data collector", "error", err)

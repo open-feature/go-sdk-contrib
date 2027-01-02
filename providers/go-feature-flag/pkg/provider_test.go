@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"os"
 	"strings"
@@ -256,6 +257,36 @@ func TestProvider_Track(t *testing.T) {
 			wantDetailValue: 9.99,
 		},
 		{
+			name:            "tracking value is sent",
+			trackingName:    "purchase",
+			evalCtx:         openfeature.NewEvaluationContext("u2", nil),
+			details:         openfeature.NewTrackingEventDetails(42.5),
+			wantContextKind: "user",
+			wantUserKey:     "u2",
+			wantDetailKey:   "value",
+			wantDetailValue: 42.5,
+		},
+		{
+			name:            "negative tracking value is sent",
+			trackingName:    "refund",
+			evalCtx:         openfeature.NewEvaluationContext("u2", nil),
+			details:         openfeature.NewTrackingEventDetails(-12.5),
+			wantContextKind: "user",
+			wantUserKey:     "u2",
+			wantDetailKey:   "value",
+			wantDetailValue: -12.5,
+		},
+		{
+			name:            "value attribute takes precedence over tracking value",
+			trackingName:    "purchase",
+			evalCtx:         openfeature.NewEvaluationContext("u2", nil),
+			details:         openfeature.NewTrackingEventDetails(42.5).Add("value", 7.0),
+			wantContextKind: "user",
+			wantUserKey:     "u2",
+			wantDetailKey:   "value",
+			wantDetailValue: 7.0,
+		},
+		{
 			name:            "event name matches tracking event name",
 			trackingName:    "my-event",
 			evalCtx:         openfeature.NewEvaluationContext("u3", nil),
@@ -304,6 +335,39 @@ func TestProvider_Track(t *testing.T) {
 			if tc.wantDetailKey != "" {
 				assert.InDelta(t, tc.wantDetailValue, event.TrackingDetails[tc.wantDetailKey], 0.001)
 			}
+		})
+	}
+}
+
+func TestProvider_Track_ValueNotSent(t *testing.T) {
+	tests := []struct {
+		name  string
+		value float64
+	}{
+		{name: "zero", value: 0},
+		{name: "NaN", value: math.NaN()},
+		{name: "positive infinity", value: math.Inf(1)},
+		{name: "negative infinity", value: math.Inf(-1)},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			mrt := &mockRoundTripper{status: http.StatusOK}
+			p := newTestProvider(t, mrt)
+
+			details := openfeature.NewTrackingEventDetails(tc.value).Add("price", 9.99)
+			p.Track(context.Background(), "purchase", openfeature.NewEvaluationContext("u1", nil), details)
+
+			require.NoError(t, p.dataCollectorMgr.SendData(context.Background()))
+			require.NotNil(t, mrt.lastBody, "expected HTTP request to be made")
+
+			var captured capturedRequest
+			require.NoError(t, json.Unmarshal(mrt.lastBody, &captured))
+			require.Len(t, captured.Events, 1)
+
+			var event model.TrackingEvent
+			require.NoError(t, json.Unmarshal(captured.Events[0], &event))
+			assert.NotContains(t, event.TrackingDetails, "value")
+			assert.InDelta(t, 9.99, event.TrackingDetails["price"], 0.001)
 		})
 	}
 }
