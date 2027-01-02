@@ -3,7 +3,12 @@ package ofrep
 import (
 	"context"
 	"fmt"
+	"math"
 	"net/http"
+	"net/url"
+	"os"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/open-feature/go-sdk-contrib/providers/ofrep/internal/evaluate"
@@ -21,22 +26,33 @@ type Provider struct {
 type Option func(*outbound.Configuration)
 
 // NewProvider returns an OFREP provider configured with provided configuration.
-// The only mandatory configuration is the baseUri, which is the base path of the OFREP service implementation.
-func NewProvider(baseUri string, options ...Option) *Provider {
-	cfg := outbound.Configuration{
-		BaseURI: baseUri,
-		Timeout: 10 * time.Second,
-	}
-
-	for _, option := range options {
-		option(&cfg)
-	}
+// The only mandatory configuration is the baseURI, which is the base path of the OFREP service implementation.
+func NewProvider(baseURI string, options ...Option) *Provider {
+	cfg := newConfiguration(baseURI, options...)
 
 	provider := &Provider{
 		evaluator: evaluate.NewFlagsEvaluator(cfg),
 	}
 
 	return provider
+}
+
+func newConfiguration(baseURI string, options ...Option) outbound.Configuration {
+	cfg := outbound.Configuration{
+		Timeout: 10 * time.Second,
+	}
+
+	// Apply configuration from OFREP environment variables
+	WithFromEnv()(&cfg)
+	// Follow the spec - 3. Allow programmatic configuration to override environment variables
+	if baseURI != "" {
+		cfg.BaseURI = baseURI
+	}
+	for _, option := range options {
+		option(&cfg)
+	}
+
+	return cfg
 }
 
 func (p Provider) Metadata() openfeature.Metadata {
@@ -125,4 +141,102 @@ func WithTimeout(timeout time.Duration) func(*outbound.Configuration) {
 	return func(c *outbound.Configuration) {
 		c.Timeout = timeout
 	}
+}
+
+// WithFromEnv configures the provider using environment variables.
+//
+// Supported environment variables:
+//
+//   - OFREP_ENDPOINT: Base URL of the OFREP service.
+//   - OFREP_TIMEOUT_MS: Request timeout in milliseconds (e.g., "5000").
+//   - OFREP_HEADERS: Comma-separated list of custom headers
+//     (e.g., "Key1=Value1,Key2=Value2").
+//
+// Environment variables are already applied by NewProvider before the explicit
+// baseURI and any programmatic options, so this option is normally unnecessary.
+// Options are applied in order: passing WithFromEnv after other options causes
+// environment variables to override those options, while options passed after
+// WithFromEnv override environment variables. Invalid or non-positive
+// OFREP_TIMEOUT_MS values are ignored, and malformed OFREP_HEADERS entries are
+// skipped.
+//
+// Example:
+//
+//	provider := NewProvider(
+//	    "https://ofrep.localhost/",
+//	    WithTimeout(time.Minute),
+//	)
+//
+// To let OFREP_* environment variables take precedence over programmatic
+// configuration, pass WithFromEnv last:
+//
+//	provider := NewProvider(
+//	    "https://ofrep.localhost/",
+//	    WithTimeout(time.Minute),
+//	    WithFromEnv(),
+//	)
+func WithFromEnv() func(*outbound.Configuration) {
+	envHandlers := map[string]func(*outbound.Configuration, string){
+		"OFREP_ENDPOINT": func(c *outbound.Configuration, v string) {
+			WithBaseURI(v)(c)
+		},
+		"OFREP_TIMEOUT_MS": func(c *outbound.Configuration, v string) {
+			const maxTimeoutMS = math.MaxInt64 / int64(time.Millisecond)
+			if t, err := strconv.ParseInt(v, 10, 64); err == nil && t > 0 && t <= maxTimeoutMS {
+				WithTimeout(time.Duration(t) * time.Millisecond)(c)
+			}
+		},
+		"OFREP_HEADERS": func(c *outbound.Configuration, v string) {
+			v, err := url.PathUnescape(v)
+			if err != nil {
+				// skip invalid value
+				return
+			}
+			for pair := range strings.SplitSeq(v, ",") {
+				kv := strings.SplitN(pair, "=", 2)
+				if len(kv) != 2 {
+					// skip invalid value
+					continue
+				}
+				hk := strings.TrimSpace(kv[0])
+				hv := strings.TrimSpace(kv[1])
+				if !isValidHeaderName(hk) || !isValidHeaderValue(hv) {
+					continue
+				}
+				WithHeader(hk, hv)(c)
+			}
+		},
+	}
+	return func(c *outbound.Configuration) {
+		for key, handler := range envHandlers {
+			if v := os.Getenv(key); v != "" {
+				handler(c, v)
+			}
+		}
+	}
+}
+
+func isValidHeaderName(name string) bool {
+	if name == "" {
+		return false
+	}
+	for i := range len(name) {
+		c := name[i]
+		switch {
+		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c >= '0' && c <= '9':
+		case strings.ContainsRune("!#$%&'*+-.^_`|~", rune(c)):
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+func isValidHeaderValue(value string) bool {
+	for i := range len(value) {
+		if c := value[i]; (c < ' ' && c != '\t') || c == 0x7f {
+			return false
+		}
+	}
+	return true
 }
