@@ -222,8 +222,14 @@ func (p *Provider) handleEvents(serviceEventChan <-chan of.Event, done <-chan st
 			switch event.EventType {
 			case of.ProviderReady, of.ProviderConfigChange:
 				p.setStatus(of.ReadyState)
+			case of.ProviderStale:
+				p.setStatus(of.StaleState)
 			case of.ProviderError:
-				p.setStatus(of.ErrorState)
+				if event.ErrorCode == of.ProviderFatalCode {
+					p.setStatus(of.FatalState)
+				} else {
+					p.setStatus(of.ErrorState)
+				}
 			}
 		}
 	}
